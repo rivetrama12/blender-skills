@@ -193,7 +193,7 @@ def press():
     box('crown',(1.02,.80,.34),(0,0,2.22),'blue',.014); box('crownlip',(1.06,.84,.03),(0,0,2.06),'blue',.005)
     cyl('mainCyl',.21,.42,(0,0,2.6),'blue',.01,96); cyl('cylflange',.25,.05,(0,0,2.42),'mach',.006,96); cyl('cylcap',.23,.05,(0,0,2.83),'mach',.006,96)
     for k in range(12): a=2*pi*k/12; hexb('cb',.015,.02,(.228*math.cos(a),.228*math.sin(a),2.455))
-    text('HYDRAULIC PRESS',.07,(0,-.402,2.27),(pi/2,0,0),'white'); text('160 T  ·  COLD HEADING' if COLD else '160 T  ·  HOT HEADING',.034,(0,-.402,2.185),(pi/2,0,0),'white')
+    text('HYDRAULIC PRESS',.07,(0,-.402,2.27),(pi/2,0,0),'white'); text('500 T  ·  COLD HEADING' if COLD else '160 T  ·  HOT HEADING',.034,(0,-.402,2.185),(pi/2,0,0),'white')
     # gauge
     cyl('gauge',.055,.03,(-.40,-.415,2.22),'chrome',.004,48,rot=(pi/2,0,0)); cyl('gface',.049,.002,(-.40,-.431,2.22),'glass',.0002,48,rot=(pi/2,0,0))
     for k in range(11): a=-.75*pi*(k/5-1); box('tick',(.002,.001,.008),(-.40+.041*math.sin(a),-.4325,2.22+.041*math.cos(a)),'black',0,rot=(0,a,0))
@@ -221,7 +221,7 @@ def press():
     s=empty('SLIDE',(0,0,DZ+.30))        # origin = punch face plane
     zb=.205
     box('slide',(1.0,.74,.17),(0,0,zb+.085),'blue',.012,s); box('hz',(.70,.004,.05),(0,-.3725,zb+.04),'haz',0,s)
-    text('SWL 160 T',.03,(0,-.371,zb+.115),(pi/2,0,0),'white',s)
+    text('SWL 500 T' if COLD else 'SWL 160 T',.03,(0,-.371,zb+.115),(pi/2,0,0),'white',s)
     for x in(-.40,.40):
         for y in(-.28,.28):
             lathe('bush',[(.0455,zb-.05),(.066,zb-.05),(.069,zb-.047),(.069,zb+.22),(.066,zb+.223),(.0455,zb+.223)],'mach',(x,y,0),64,s)
