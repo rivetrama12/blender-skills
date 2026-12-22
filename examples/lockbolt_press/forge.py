@@ -1,5 +1,5 @@
-"""Hot-heading of a lockbolt pin blank on a hydraulic press - procedural Blender film.
-usage: python forge.py --assets DIR --out DIR --shot N [--frames a-b] [--step k] [--res W] [--spp N]
+"""Hot- or cold-heading (--cold) of a lockbolt pin blank on a hydraulic press - procedural Blender film.
+usage: python forge.py --assets DIR --out DIR --shot N [--frames a-b] [--step k] [--res W] [--spp N] [--cold]
 Needs `pip install bpy==5.3.1` and the CC0 assets from fetch_assets.py. Units: metres."""
 import bpy, bmesh, math, os, sys, argparse, random, time
 import numpy as np
@@ -8,8 +8,8 @@ ap=argparse.ArgumentParser()
 ap.add_argument('--assets',default='.');ap.add_argument('--out',default='out');ap.add_argument('--shot',type=int,default=2)
 ap.add_argument('--frames',default='');ap.add_argument('--step',type=int,default=1);ap.add_argument('--res',type=int,default=1280)
 ap.add_argument('--spp',type=int,default=48);ap.add_argument('--stills',default='');ap.add_argument('--threads',type=int,default=0)
-A=ap.parse_args(); A.assets=os.path.abspath(A.assets); A.out=os.path.abspath(A.out)
-SHOT=A.shot; LEN={1:72,2:100,3:78,4:120,5:84,6:84}[SHOT]
+ap.add_argument('--cold',action='store_true',help='room-temperature heading: phosphated, oiled blank, no coil/glow/sparks'); A=ap.parse_args(); COLD=A.cold; A.assets=os.path.abspath(A.assets); A.out=os.path.abspath(A.out)
+SHOT=A.shot; LEN={1:72,2:100,3:78,4:108 if A.cold else 120,5:84,6:84}[SHOT]
 random.seed(4); rng=np.random.default_rng(4)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 S=bpy.context.scene; pi=math.pi
@@ -105,11 +105,13 @@ M=dict(
  yellow=paint('Yellow',(.75,.42,.02),.5), dark=paint('DarkGrey',(.035,.037,.04),.5),
  chrome=steel('Chrome',(.62,.62,.61),(.05,.13),0,bump=.02,oil=.3), mach=steel('Machined',(.36,.35,.34),(.2,.42),.55),
  bolt=steel('BlackBolt',(.09,.085,.08),(.3,.5),.4), tool=steel('ToolSteel',(.17,.165,.16),(.26,.46),.7,scale=6,bump=.25),
- die=steel('DieFace',(.19,.18,.17),(.2,.42),.75,scale=14,bump=.3,oil=.15), alu=steel('Alu',(.55,.55,.55),(.25,.4),.12),
+ die=steel('DieFace',(.19,.18,.17),(.2,.42),.75,scale=14,bump=.3,oil=.7 if COLD else .15), alu=steel('Alu',(.55,.55,.55),(.25,.4),.12),
  rubber=plain('Rubber',(.012,.012,.013),.45), copper=steel('Copper',(.72,.30,.17),(.16,.4),.35,scale=5),
  ceramic=plain('Ceramic',(.52,.48,.42),.85), glass=plain('Dial',(.75,.75,.72),.12), red=plain('Red',(.5,.012,.01),.3),
  green=plain('LampG',(.02,.5,.08),.3,0,5), amber=plain('LampA',(.5,.18,.01),.3), redl=plain('LampR',(.4,.01,.01),.3),
  white=plain('Label',(.6,.6,.57),.5), black=plain('Black',(.01,.01,.011),.4), screen=plain('Screen',(.01,.03,.05),.15,0,1.2,(.05,.25,.4)))
+if COLD:   # ground, oiled tooling: no baked-on scale
+    M['tool']=steel('ToolSteelC',(.15,.15,.15),(.27,.38),.12,scale=6,bump=.05,oil=.3); M['die']=steel('DieFaceC',(.21,.205,.20),(.23,.265),.03,scale=14,bump=.002,oil=.5); M['punch']=steel('PunchC',(.13,.128,.125),(.23,.32),.08,scale=75,stretch=(.02,.02,1),bump=.06,oil=.35)
 # finished pin: phosphate/oil steel
 M['pin']=steel('PinSteel',(.40,.39,.37),(.17,.32),.22,scale=12,bump=.08,oil=.25)
 M['collar']=steel('Collar',(.62,.56,.40),(.2,.34),.12,scale=10,bump=.06)
@@ -191,7 +193,7 @@ def press():
     box('crown',(1.02,.80,.34),(0,0,2.22),'blue',.014); box('crownlip',(1.06,.84,.03),(0,0,2.06),'blue',.005)
     cyl('mainCyl',.21,.42,(0,0,2.6),'blue',.01,96); cyl('cylflange',.25,.05,(0,0,2.42),'mach',.006,96); cyl('cylcap',.23,.05,(0,0,2.83),'mach',.006,96)
     for k in range(12): a=2*pi*k/12; hexb('cb',.015,.02,(.228*math.cos(a),.228*math.sin(a),2.455))
-    text('HYDRAULIC PRESS',.07,(0,-.402,2.27),(pi/2,0,0),'white'); text('160 T  ·  HOT HEADING',.034,(0,-.402,2.185),(pi/2,0,0),'white')
+    text('HYDRAULIC PRESS',.07,(0,-.402,2.27),(pi/2,0,0),'white'); text('160 T  ·  COLD HEADING' if COLD else '160 T  ·  HOT HEADING',.034,(0,-.402,2.185),(pi/2,0,0),'white')
     # gauge
     cyl('gauge',.055,.03,(-.40,-.415,2.22),'chrome',.004,48,rot=(pi/2,0,0)); cyl('gface',.049,.002,(-.40,-.431,2.22),'glass',.0002,48,rot=(pi/2,0,0))
     for k in range(11): a=-.75*pi*(k/5-1); box('tick',(.002,.001,.008),(-.40+.041*math.sin(a),-.4325,2.22+.041*math.cos(a)),'black',0,rot=(0,a,0))
@@ -231,7 +233,7 @@ def press():
     for k in range(6): a=2*pi*k/6; cap_screw((.138*math.cos(a),.138*math.sin(a),zb-.045),.010,s,(pi,0,0))
     pr=[(.038,.1),(.038,.018),(.034,.004),(.0325,0),(RH+.0007,0),(RH+.0001,.0004)]
     for k in range(1,25): a=k/24*math.asin(RH/RS); a=math.asin(RH/RS)-a; pr.append((RS*math.sin(a),RS*math.cos(a)-(RS-CAV)))
-    pr=[(r,z) for r,z in pr]; pr[-1]=(0,CAV); lathe('punch',pr,'die',seg=128,parent=s)
+    pr=[(r,z) for r,z in pr]; pr[-1]=(0,CAV); lathe('punch',pr,'punch' if COLD else 'die',seg=128,parent=s)
     # lube nozzles
     for sx in(-1,1):
         tube('lube',[(sx*.30,.16,.88),(sx*.30,.16,1.02),(sx*.25,.14,1.07),(sx*.19,.105,1.05)],.006,'copper'); cyl('noz',.009,.03,(sx*.18,.10,1.045),'chrome',.002,16,rot=(0,sx*1.1,0))
@@ -293,6 +295,7 @@ SEG=160; NP=150; NB=36
 shz=np.linspace(-LS,0,NB,endpoint=False); shr=np.full(NB,R0); shr[0]=0; shz[1]=-LS; shr[1]=R0-.0012; shz[2]=-LS+.0012
 r0,z0=outline(1.); REST=(np.r_[shr,r0],np.r_[shz,z0]); th=np.arange(SEG)*2*pi/SEG; CT,ST=np.cos(th),np.sin(th)
 WOB=np.array([mnoise.noise((math.cos(a)*1.4,math.sin(a)*1.4,3)) for a in th])
+FING=np.array([mnoise.noise((math.cos(a)*3.2,math.sin(a)*3.2,8))+.18*mnoise.noise((math.cos(a)*7,math.sin(a)*7,2)) for a in th])
 def glow(m,K):
     """temperature [K] -> colour of incandescent steel as a camera records it"""
     return m.ramp(m.math('DIVIDE',m.math('SUBTRACT',K,800),900),[(0.,(1.,.02,.0)),(.35,(1.,.105,.001)),(.62,(1.,.21,.004)),(.80,(1.,.36,.018)),(1.,(1.,.58,.12))])
@@ -309,13 +312,27 @@ def billet_mat():
     m.l(bb,m.b.inputs['Emission Color']); m.l(st,m.b.inputs['Emission Strength'])
     m.l(m.mix(scale,(.17,.15,.14),(.035,.03,.028)),m.b.inputs['Base Color']); m.set(Metallic=.35); m.l(m.math('ADD',.45,m.math('MULTIPLY',scale,.3)),m.b.inputs['Roughness'])
     m.bump(m.math('ADD',m.math('MULTIPLY',scale,.8),m.math('MULTIPLY',n2,.5)),.55,.0004); return m.m
+def oil_mat():
+    m=N('Oil'); m.set(Base_Color=(.92,.80,.55,1),Roughness=.03,IOR=1.47,Transmission_Weight=1.); return m.m
+def cold_mat():
+    """grey zinc-phosphate coat that burnishes to bright steel where the metal has flowed, under a film of forming oil"""
+    m=N('ColdSteel'); at=lambda n:m.n('Attribute',attribute_name=n); rest=at('rest').outputs['Vector']; burn=at('burn').outputs['Fac']; wet=at('wet').outputs['Fac']
+    n1=m.noise(420,8,rest,.68); n2=m.noise(1500,5,rest); n3=m.noise(90,5,rest); st=m.noise(240,6,rest,.6,(1,1,.10))
+    b=m.math('ADD',m.math('MULTIPLY',burn,1.55),m.math('MULTIPLY',m.math('SUBTRACT',m.math('ADD',n1,st),1.),1.5)); b=m.ramp(b,[(.30,0.),(.85,1.)])
+    ph=m.mix(m.ramp(n2,[(.35,0.),(.65,1.)]),(.150,.153,.162),(.270,.274,.284)); ph=m.mix(m.ramp(n3,[(.35,0.),(.75,.6)]),ph,(.115,.114,.117))
+    c=m.mix(b,ph,(.50,.485,.465)); c=m.mix(m.math('MULTIPLY',wet,m.math('SUBTRACT',.80,m.math('MULTIPLY',b,.74))),c,(.022,.020,.017)); m.l(c,m.b.inputs['Base Color'])
+    m.l(m.math('ADD',.35,m.math('MULTIPLY',b,.65)),m.b.inputs['Metallic'])
+    m.l(m.math('ADD',m.math('SUBTRACT',.60,m.math('MULTIPLY',b,.38)),m.math('MULTIPLY',m.math('SUBTRACT',st,.5),.22)),m.b.inputs['Roughness'])
+    m.l(wet,m.b.inputs['Coat Weight']); m.set(Coat_Roughness=.06,Coat_IOR=1.47)
+    m.bump(m.math('ADD',m.math('MULTIPLY',n2,m.math('SUBTRACT',1.,m.math('MULTIPLY',b,.8))),m.math('MULTIPLY',st,.35)),.35,.0002); return m.m
+if COLD: M['oil']=oil_mat(); M['cold']=cold_mat()
 def make_billet():
     n=NB+NP; v=np.zeros((n*SEG,3)); f=[(i*SEG+k,i*SEG+(k+1)%SEG,(i+1)*SEG+(k+1)%SEG,(i+1)*SEG+k) for i in range(n-1) for k in range(SEG)]
     me=bpy.data.meshes.new('billet'); me.from_pydata(v.tolist(),[],f)
-    for a,t in(('rest','FLOAT_VECTOR'),('temp','FLOAT'),('brk','FLOAT')): me.attributes.new(a,t,'POINT')
+    for a,t in(('rest','FLOAT_VECTOR'),('temp','FLOAT'),('brk','FLOAT'),('burn','FLOAT'),('wet','FLOAT')): me.attributes.new(a,t,'POINT')
     R,Z=REST; me.attributes['rest'].data.foreach_set('vector',np.stack([np.outer(R,CT),np.outer(R,ST),np.repeat(Z[:,None],SEG,1)],-1).ravel())
-    o=add('BILLET',me,billet_mat(),smooth=0); me.shade_smooth(); return o
-def set_billet(o,face,Thot,Tsh,chill=0.,crown=0.):
+    o=add('BILLET',me,M['cold'] if COLD else billet_mat(),smooth=0); me.shade_smooth(); return o
+def set_billet(o,face,Thot,Tsh,chill=0.,crown=0.,front=-1.,shank=0.):
     r,z=outline(face); w=min(1,max(0,(H0+.0 - (min(H0,face+CAV)))/(H0-GAP-CAV)))
     r=r*1.0; wob=1+.035*math.sin(pi*w)*WOB            # slight natural eccentricity mid-stroke, vanishes when die-filled
     R=np.r_[shr,r]; Z=np.r_[shz,z]; Wm=np.ones((NB+NP,SEG)); Wm[NB:]=wob
@@ -323,7 +340,12 @@ def set_billet(o,face,Thot,Tsh,chill=0.,crown=0.):
     x=np.clip((Z+.046)/.042,0,1); x=x*x*(3-2*x); T=Tsh+(Thot-Tsh)*x
     T-=chill*np.exp(-np.abs(Z)/.0025)*1.0            # die-chilled underside
     T-=crown*np.clip((Z-.002)/.012,0,1)*np.clip(1.15-R/RH,0,1); T=np.repeat(T[:,None],SEG,1)+14*WOB; me.attributes['temp'].data.foreach_set('value',T.ravel().astype('f'))
-    me.attributes['brk'].data.foreach_set('value',np.repeat(np.where(Z>0,w,0)[:,None],SEG,1).ravel().astype('f')); me.update()
+    me.attributes['brk'].data.foreach_set('value',np.repeat(np.where(Z>0,w,0)[:,None],SEG,1).ravel().astype('f'))
+    if COLD:   # burnish: surface growth + die contact; sheared end is bright from the start; oil runs down as a ragged front
+        cut=.62*np.clip((REST[1]-H0+.0012)/.0008,0,1)*(REST[0]<R0-.0006); b=np.where(Z>0,np.clip((R/R0-1)/.55,0,1)*.9+.25*w,shank); b=np.maximum(b,np.maximum(cut,np.where(REST[1]>.6*H0,w*.95,0)))
+        me.attributes['burn'].data.foreach_set('value',np.repeat(b[:,None],SEG,1).ravel().astype('f'))
+        zz=co[...,2]-front-.010*FING; me.attributes['wet'].data.foreach_set('value',np.clip(zz/.0015,0,1).ravel().astype('f'))
+    me.update()
 
 # ---------------------------------------------------------------- scale / sparks : ballistic with drag + bounce, drawn as tapered streaks
 class Sparks:
@@ -357,6 +379,35 @@ class Sparks:
         if T: a.data.foreach_set('value',np.array(T,'f'))
         s.me.update()
 
+class Drops:
+    """forming oil squeezed out of the die gap: ballistic, sticks where it lands"""
+    def __init__(s,bursts):
+        s.p=[]
+        for f0,n,v,zz in bursts:
+            for _ in range(n):
+                a=rng.uniform(0,2*pi); sp=v*rng.lognormal(0,.45); s.p.append((f0+rng.uniform(0,3),Vector((RH*.75*math.cos(a),RH*.75*math.sin(a),DZ+zz)),Vector((sp*math.cos(a),sp*math.sin(a),sp*rng.uniform(.0,.7)+.05)),min(.0008,rng.lognormal(math.log(.00024),.45))))
+        s.me=bpy.data.meshes.new('drops'); s.o=add('DROPS',s.me,'oil',smooth=0)
+        s.st=[(rng.uniform(.025,.071),rng.uniform(0,2*pi),min(.0016,rng.lognormal(math.log(.0006),.5))) for _ in range(60)]
+    def blob(s,V,F,q,d,a,b):   # ellipsoid: half-length a along d, radius b
+        x=d.orthogonal().normalized(); y=d.cross(x); o=len(V); V.append(q+d*a)
+        for i in range(1,6):
+            t=pi*i/6; V+=[q+d*a*math.cos(t)+(x*math.cos(k*pi/6)+y*math.sin(k*pi/6))*b*math.sin(t) for k in range(12)]
+        V.append(q-d*a); F+=[(o,o+1+k,o+1+(k+1)%12) for k in range(12)]+[(o+1+12*i+k,o+13+12*i+k,o+13+12*i+(k+1)%12,o+1+12*i+(k+1)%12) for i in range(4) for k in range(12)]+[(o+61,o+49+(k+1)%12,o+49+k) for k in range(12)]
+    def frame(s,f,slow):
+        V=[];F=[];up=Vector((0,0,1))
+        for r,a,b in s.st: s.blob(V,F,Vector((r*math.cos(a),r*math.sin(a),DZ)),up,b*.42,b)
+        for f0,p,v,b in s.p:
+            t=(f-f0)/24*slow
+            if t<0: continue
+            q,vv=p.copy(),v.copy(); land=False; k=0
+            while k*.003<t:
+                vv+=(Vector((0,0,-9.8))-vv*2.5)*.003; q+=vv*.003; k+=1; rr=math.hypot(q.x,q.y); fl=DZ if rr<.073 else (.937 if rr<.119 else (.912 if rr<.175 else .83))
+                if q.z<fl: q.z=fl; land=True; break
+            if (q-cam.location).length<.20: continue
+            if land: s.blob(V,F,q,up,b*.7,b*1.35)
+            else: s.blob(V,F,q,vv.normalized(),b+vv.length*slow/24*.12,b)
+        s.me.clear_geometry(); s.me.from_pydata([tuple(q) for q in V],[],F); s.me.shade_smooth(); s.me.update()
+
 # ---------------------------------------------------------------- smoke cards (animated noise, camera facing)
 class Smoke:
     def __init__(s,cam,center,size,n,spread,dens):
@@ -368,7 +419,7 @@ class Smoke:
         fx=m.ramp(X,[(.08,1.),(.46,0.)]); fy=m.ramp(sp.outputs[1],[(.0,0.),(.18,1.),(.45,.6),(.98,0.)])
         al=m.math('MULTIPLY',m.math('MULTIPLY',a,m.math('MULTIPLY',fx,fy)),s.amt.outputs[0])
         em=m.n('Emission'); tr=m.n('BsdfTransparent'); mx=m.n('MixShader'); m.l(al,mx.inputs[0]); m.l(tr.outputs[0],mx.inputs[1]); m.l(em.outputs[0],mx.inputs[2]); m.l(mx.outputs[0],m.o.inputs[0])
-        m.l(m.ramp(sp.outputs[1],[(.0,(.62,.33,.17)),(.35,(.36,.34,.33)),(1.,(.30,.32,.34))]),em.inputs[0]); em.inputs[1].default_value=1.
+        m.l(m.ramp(sp.outputs[1],[(.0,(.34,.34,.34) if COLD else (.62,.33,.17)),(.35,(.36,.34,.33)),(1.,(.30,.32,.34))]),em.inputs[0]); em.inputs[1].default_value=1.
         for i in range(n):
             me=bpy.data.meshes.new('card'); w,h=size; me.from_pydata([(-w/2,0,0),(w/2,0,0),(w/2,h,0),(-w/2,h,0)],[],[(0,1,2,3)]); uv=me.uv_layers.new(); uv.data.foreach_set('uv',[0,0,1,0,1,1,0,1])
             o=add('smoke%d'%i,me,m.m,smooth=0); o.visible_shadow=o.visible_diffuse=o.visible_glossy=False
@@ -394,6 +445,26 @@ def coil():
     box('ctleg',(.04,.08,.16),(CO.x+.215,CO.y,.95),'mach',.003)
     for q in(-.045,.045):
         for z in(-.06,.04): cap_screw((CO.x+.175,CO.y+q,CO.z+z),.005,rot=(0,-pi/2,0))
+def oiler():
+    """rack of phosphated blanks; the front one is flooded with forming oil"""
+    box('icab',(.46,.46,.86),(CO.x,CO.y,.43),'grey',.012); box('ictop',(.44,.44,.02),(CO.x,CO.y,.87),'mach',.004)
+    box('icdoor',(.36,.008,.6),(CO.x,CO.y-.233,.42),'dark',.004); text('BLANK FEED  ·  OIL',.026,(CO.x,CO.y-.2385,.62),(pi/2,0,0),'white')
+    zp=CO.z-.040; box('rack',(.40,.26,.014),(CO.x,CO.y+.075,zp-.007),'mach',.002)
+    for sx in(-1,1):
+        for sy in(-.03,.18): cyl('rleg',.012,zp-.014-.88,(CO.x+sx*.18,CO.y+sy,(zp-.014+.88)/2),'chrome',.001,24)
+    var={}
+    for w in(0,1):
+        o=make_billet(); set_billet(o,1.,0,0,front=-1. if w else 1.); var[w]=o.data; o.hide_render=True; o.hide_viewport=True
+    for i in range(-4,5):
+        for j in range(4):
+            x,y=CO.x+i*.043,CO.y+j*.052; lathe('nest',[(.0113,zp),(.0145,zp),(.0145,zp+.0022),(.0139,zp+.0028),(.0118,zp+.0028),(.0113,zp+.002),(.0113,zp)],'bolt',(x,y,0),48)
+            if (i,j)==(0,0): cyl('hole',.0112,.0004,(x,y,zp),'black',0,32); continue
+            q=bpy.data.objects.new('blank',var[1 if (i<0 and j==0) else 0]); COL.objects.link(q); q.location=(x,y,CO.z+rng.uniform(-.0006,.0006)); q.rotation_euler=(rng.normal(0,.006),rng.normal(0,.006),rng.uniform(0,6))
+    if SHOT!=1: return None
+    z=CO.z+.052; tube('oilpipe',[(CO.x+.13,CO.y+.05,z+.07),(CO.x+.06,CO.y+.03,z+.075),(CO.x+.012,CO.y+.004,z+.066),(CO.x,CO.y,z+.045),(CO.x,CO.y,z+.012)],.0055,'copper')
+    lathe('oiltip',[(.0022,z),(.0042,z),(.0062,z+.008),(.0075,z+.009),(.0075,z+.020),(.0022,z+.020)],'chrome',(CO.x,CO.y,0),32)
+    h=z-CO.z-H0; e=lathe('stream',[(.0021*(1-.35*k/20)+.0022*max(0,(k-18)/2)**2,-h*k/20) for k in range(21)],'oil',(CO.x,CO.y,z+.0005),24)
+    d=lathe('puddle',[(.0113,.0009),(.016,.0010),(.0205,.0007),(.022,0)],'oil',(CO.x,CO.y,zp+.0002),64); return e,d
 def pinprof():
     """finished pin, head at the bottom (z=0 crown apex .. tail up)"""
     p=[]; a0=math.asin(RH/RS)
@@ -458,7 +529,10 @@ def factory():
             for k in range(17): cyl('wire',.0022,.75,(x+.4,1.15,.2+k*.1),'black',0,6,rot=(0,pi/2,0))
 SL=press(); BI=make_billet(); world()
 RO=robot() if SHOT in(2,3,5) else None
-if SHOT in(1,2): coil()
+OIL=None
+if SHOT in(1,2):
+    if COLD: OIL=oiler()
+    else: coil()
 if SHOT==6: parts()
 if SHOT in(1,2,6): factory()
 # lights: overhead softboxes like high-bay LED strips, cool rim, warm practical
@@ -466,6 +540,11 @@ light('key',(-1.4,-2.2,3.3),(0,0,1.),1.4,95,(1,.95,.88),.5); light('rimL',(-1.9,
 if SHOT in(3,4,5): light('macro',(.34,-.52,1.42),(0,0,.98),.22,3.2 if SHOT!=5 else 1.8,(.9,.95,1),.5); light('macro2',(-.6,-.35,1.25),(0,0,.98),.08,1.6,(.75,.86,1),.6)
 if SHOT==1: light('m1',(CO.x-.45,CO.y-.35,1.4),CO,.3,3.,(.8,.9,1),.6); light('m2',(CO.x+.5,CO.y+.4,1.35),CO,.2,4,(.7,.82,1),.6)
 if SHOT==6: light('t1',(TB.x-.7,TB.y+.55,1.55),TB,.25,12,(.8,.9,1),1.1); light('t2',(TB.x+.7,TB.y-.2,1.6),TB,.5,8,(1,.88,.72),.8)
+
+if COLD:   # no incandescence to light the scene: add a low raking strip and a soft top fill
+    if SHOT in(3,4,5): light('strip',(-.30,-.30,DZ+.10),(0,0,DZ+.012),.03,1.1,(1,.96,.9),.30); light('front',(.16,-.55,DZ+.16),(0,0,DZ+.01),.22,1.6,(1,.97,.93),.10)
+    if SHOT==4: light('gap',(-.16,-.60,DZ+.05),(0,0,DZ+.004),.50,9.,(1,.97,.93),.09); light('gapR',(.42,-.16,DZ+.03),(0,0,DZ+.006),.05,2.2,(.82,.9,1),.03)
+    if SHOT==1: light('m3',(CO.x-.1,CO.y-.5,1.25),CO,.35,2.2,(1,.96,.9),.12)
 
 # ---------------------------------------------------------------- camera + choreography
 cd=bpy.data.cameras.new('cam'); cam=bpy.data.objects.new('cam',cd); COL.objects.link(cam); S.camera=cam; cd.clip_start=.01; cd.clip_end=100; cd.dof.use_dof=True; cd.dof.aperture_blades=7
@@ -480,12 +559,15 @@ def face_press(f):        # shot 4 punch-face height above die
     if f<f0: return lerp(.115,H0-CAV+.0029,(max(0,f)/f0)**1.15)       # fast approach -> touch
     u=ss(0,1,(f-f0)/62)*.55+min(1,(f-f0)/62)*.45; return lerp(H0-CAV+.0029,GAP,min(1,u))
 sp=sm=None
-if SHOT==4: sp=Sparks([(30,90,1.0,.022),(33,40,.8,.018)]+[(38+i*3,16,.75,.012*(1-i/20)) for i in range(17)]+[(86,60,1.1,.003)])
-if SHOT==5: sp=Sparks([(4,26,.45,.006),(12,10,.3,.006)])
+if COLD and SHOT in(3,4,5): sp=Drops({3:[],4:[(30,34,.40,.022)]+[(36+i*4,5,.30,.010*(1-i/16)) for i in range(13)]+[(86,34,.55,.0015)],5:[(-40,60,.45,.004),(3,8,.2,.006)]}[SHOT])
+elif SHOT==4: sp=Sparks([(30,90,1.0,.022),(33,40,.8,.018)]+[(38+i*3,16,.75,.012*(1-i/20)) for i in range(17)]+[(86,60,1.1,.003)])
+if SHOT==5 and not COLD: sp=Sparks([(4,26,.45,.006),(12,10,.3,.006)])
 def rig(f):
     """rigid motion (keyframed for motion blur)"""
     if SHOT==1:
-        SL.location.z=DZ+.3; BI.location=CO; u=ss(-20,LEN+10,f); look((CO.x-.10+.09*u,CO.y-.235+.02*u,CO.z+.085-.02*u),(CO.x+.012,CO.y,CO.z-.006),58,3.2,f,1,(CO.x,CO.y-.009,CO.z-.0))
+        SL.location.z=DZ+.3; BI.location=CO; u=ss(-20,LEN+10,f)
+        if COLD: look((CO.x-.13+.09*u,CO.y-.27+.02*u,CO.z+.075-.02*u),(CO.x+.004,CO.y,CO.z+.004),50,3.6,f,1,(CO.x,CO.y-.010,CO.z)); return
+        look((CO.x-.10+.09*u,CO.y-.235+.02*u,CO.z+.085-.02*u),(CO.x+.012,CO.y,CO.z-.006),58,3.2,f,1,(CO.x,CO.y-.009,CO.z-.0))
     elif SHOT==2:
         # slide returns up from the previous stroke while robot swings a glowing blank in
         SL.location.z=DZ+lerp(.06,.30,ss(0,46,f)); u=ss(6,82,f)
@@ -497,8 +579,8 @@ def rig(f):
         pose(RO,DIE+Vector((-.42*out,0,dz+JAW+.05*ss(56,74,f))),op); u=ss(-15,LEN+10,f)
         look((.20-.05*u,-.40+.05*u,DZ+.135-.03*u),(-.012,0,DZ+.027-.008*u),62,4.0,f,1,(0,-.008,DZ+.012+dz*.4))
     elif SHOT==4:
-        SL.location.z=DZ+face_press(f); BI.location=DIE; u=f/LEN; k=.0011*math.exp(-max(0,f-31)/5)*math.sin((f-31)*2.4)*(f>31)
-        look((-.115+.05*u,-.315+.035*u,DZ+.052-.006*u),(0,0,DZ+.0145-.003*u+k),75,4.5,f,.8,(0,-.013,DZ+.008))
+        SL.location.z=DZ+face_press(f); BI.location=DIE; u=f/LEN; cz=.026 if COLD else .052; k=.0011*math.exp(-max(0,f-31)/5)*math.sin((f-31)*2.4)*(f>31)
+        look((-.115+.05*u,-.315+.035*u,DZ+cz-.006*u),(0,0,DZ+.0145-.003*u+k),75,4.5,f,.8,(0,-.013,DZ+.008))
     elif SHOT==5:
         SL.location.z=DZ+GAP+.27*ss(2,52,f); BI.location=DIE+Vector((0,0,.046*ss(34,58,f))); pose(RO,DIE+Vector((-.42*(1-ss(50,80,f)),0,.046-.010+.012)),.013)
         for n,s_ in(('f1',1),('f2',-1)): RO[n].location.y=s_*.013
@@ -512,8 +594,17 @@ for f in range(-1,LEN+2):
     for o in MOV: o.keyframe_insert('location',frame=f); o.keyframe_insert('rotation_euler',frame=f)
     cd.keyframe_insert('lens',frame=f)
 if SHOT in(3,4,5): sm=Smoke(cam,(0,.02,DZ-.004),(.30,.36) if SHOT!=5 else (.26,.36),4,.03,.3)
-if SHOT==1: sm=Smoke(cam,(CO.x,CO.y+.01,CO.z+.01),(.09,.22),3,.008,.2)
+if SHOT==1 and not COLD: sm=Smoke(cam,(CO.x,CO.y+.01,CO.z+.01),(.09,.22),3,.008,.2)
 def state(f):
+    if COLD:
+        face,front,sh={4:face_press(f),5:GAP,6:GAP}.get(SHOT,1.),-1.,.0
+        if SHOT==1:
+            front=lerp(H0+.012,-.075,min(1,max(0,(f-12)/50))**.8); e,d=OIL; k=min(1,max(0,(f-7)/5)); e.hide_render=f<7 or f>64; e.scale=(1,1,max(.01,k)); u=ss(38,72,f); d.hide_render=f<38; d.scale=(1+.35*(u-1)*.5,)*2+(1,)
+        if SHOT==5: sh=.38
+        if SHOT==6: sh=.38
+        if sp: sp.frame(f,.42)
+        if sm: sm.frame(f*.014,{4:.03+.13*ss(30,60,f),5:.14*(1-ss(20,84,f))}.get(SHOT,.0))
+        set_billet(BI,face,0,0,front=front,shank=sh); return
     face=1.; Th=1480; Ts=620; ch=0; br=0
     if SHOT==1:
         u=ss(-14,74,f); Th=lerp(800,1490,u); Ts=lerp(320,640,u)
@@ -534,7 +625,7 @@ c.max_bounces=4; c.diffuse_bounces=2; c.glossy_bounces=3; c.transparent_max_boun
 R=S.render; R.resolution_x=A.res; R.resolution_y=A.res*9//16; R.fps=24; R.use_persistent_data=True; R.use_motion_blur=True; R.motion_blur_shutter=.5
 if A.threads: R.threads_mode='FIXED'; R.threads=A.threads
 R.image_settings.file_format='PNG'; R.image_settings.color_depth='8'
-S.view_settings.view_transform='AgX'; S.view_settings.look='AgX - Punchy'; S.view_settings.exposure={1:.35,2:.55,3:.25,4:.25,5:.25,6:.35}[SHOT]
+S.view_settings.view_transform='AgX'; S.view_settings.look='AgX - Punchy'; S.view_settings.exposure={1:.35,2:.55,3:.25,4:.25,5:.25,6:.35}[SHOT]+(.25 if COLD and SHOT in(1,3,4,5) else 0)
 S.frame_start=0; S.frame_end=LEN-1
 fr=[int(x) for x in A.stills.split(',')] if A.stills else range(*( [0,LEN,A.step] if not A.frames else [int(A.frames.split('-')[0]),int(A.frames.split('-')[1])+1,A.step]))
 os.makedirs(f'{A.out}/s{SHOT}',exist_ok=True)
