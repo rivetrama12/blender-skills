@@ -1,11 +1,11 @@
 """Synthesise the factory sound (synced to the choreography in forge.py), then grade + cut + encode.
-usage: python finish.py FRAMES_DIR OUT.mp4 [--cold] [--section]   (needs numpy, scipy, ffmpeg)
+usage: python finish.py FRAMES_DIR OUT.mp4 [--cold] [--section] [--collar]   (needs numpy, scipy, ffmpeg)
 --section inserts the cutaway (section.py frames in s7/, labels.py overlays in s7lab/) between the pressing and the kick-out"""
 import numpy as np, subprocess, sys, os
 from scipy.signal import butter, sosfilt
 from scipy.io import wavfile
-SR=48000; FPS=24; COLD='--cold' in sys.argv; SEC='--section' in sys.argv; LEN=[(1,72),(2,100),(3,78),(4,108 if COLD else 120)]+([(7,648)] if SEC else [])+[(5,84),(6,84)]
-ST7=(0,108,192,252,360,444,552); st={};t=0
+SR=48000; FPS=24; COLD='--cold' in sys.argv; CLR='--collar' in sys.argv; COLD=COLD or CLR; SEC='--section' in sys.argv or CLR; LEN=[(1,72),(2,100),(3,78),(4,108 if COLD else 120)]+([(7,696 if CLR else 648)] if SEC else [])+[(5,84),(6,168 if CLR else 84)]
+ST7=(0,120,204,264,384,456,576) if CLR else (0,108,192,252,360,444,552); E7=dict(seat=170,app=212,hit=248,f1=(264,378),f2=(390,448),dec=578,ret=582,kick=640) if CLR else dict(seat=145,app=194,hit=230,f1=(258,352),f2=(364,436),dec=550,ret=553,kick=600); st={};t=0
 for s,n in LEN: st[s]=t/FPS; t+=n
 DUR=t/FPS; T=np.arange(int(DUR*SR))/SR; g=np.random.default_rng(1); out=np.zeros((len(T),2))
 def bp(x,lo,hi,o=2): return sosfilt(butter(o,[lo,min(hi,SR/2.1)],'band',fs=SR,output='sos'),x)
@@ -20,7 +20,7 @@ def clang(f,d,parts=9,seed=0):
     r=np.random.default_rng(seed); t=np.arange(int(d*3*SR))/SR; return norm(sum(np.sin(2*np.pi*f*q*t+r.uniform(0,6))*np.exp(-t/(d/(1+.5*k)))/(1+.4*k) for k,q in enumerate(np.sort(r.uniform(1,7.5,parts)))))
 # room tone + hydraulic pump, brighter in the wide shot, quieter over the finished parts
 room=norm(bp(noise(DUR),40,420))*.10; pump=sum(a*np.sin(2*np.pi*f*T+.6*np.sin(2*np.pi*.23*T)) for f,a in((49.5,.5),(99,.35),(148.5,.18),(297,.12),(445.5,.07),(891,.025)))*(1+.12*bp(noise(DUR),2,14))
-K=[(0,.45),(at(1,70),.5),(at(2,4),.9),(at(3,0),.7),(at(4,28),.8),(at(4,60),1.35),(at(4,95),1.3)]+([(at(7,6),.32),(at(7,250),.34),(at(7,436),.75),(at(7,545),.6),(at(7,570),.32),(at(7,640),.34)] if SEC else [])+[(at(5,30),.75),(at(6,0),.7),(at(6,20),.35),(DUR,.3)]; lev=np.interp(T,*zip(*K)); put((room+pump*.055)*lev,0)
+K=[(0,.45),(at(1,70),.5),(at(2,4),.9),(at(3,0),.7),(at(4,28),.8),(at(4,60),1.35),(at(4,95),1.3)]+([(at(7,6),.32),(at(7,E7['hit']+20),.34),(at(7,E7['f2'][1]),.75),(at(7,E7['dec']-5),.6),(at(7,E7['dec']+20),.32),(at(7,640),.34)] if SEC else [])+[(at(5,30),.75),(at(6,0),.7),(at(6,20),.35),(DUR,.3)]; lev=np.interp(T,*zip(*K)); put((room+pump*.055)*lev,0)
 put(norm(bp(noise(DUR),200,2500))*.018,0,1,.3); put(norm(bp(noise(DUR),200,2500))*.018,0,1,-.3)
 for t0,f,p in((3.6,420,-.7),(6.1,310,.8),(9.3,520,-.8),(19.6,380,.7),(21.2,300,-.6)): put(clang(f,.35,7,int(f)),t0,.022,p)   # distant work
 # 1 induction whine rising with heat
@@ -49,14 +49,15 @@ tc=at(4,92); t=np.arange(int(.9*SR))/SR; put(np.sin(2*np.pi*41*t)*np.exp(-t/.2),
 # 5 decompression, return stroke, ejector
 put(norm(bp(noise(1.),1500,12000))*env(SR,.005,.24),at(5,0),.30); x=noise(2.2); put(norm(bp(x,300,2400))*np.hanning(len(x)),at(5,2),.13); put(clang(520,.12,8,12),at(5,33),.13); put(norm(bp(noise(.9),200,1500))*np.hanning(int(.9*SR)),at(5,34),.08); put(norm(bp(noise(3.2),4000,12000))*env(int(3.2*SR),.05,1.2),at(5,4),.004 if COLD else .035)
 if SEC:   # cutaway: same events, drier and quieter, timed to section.py
-    put(clang(900,.09,8,3),at(7,145),.13); put(norm(noise(.05))*env(int(.05*SR),.001,.01),at(7,145),.05)
-    n=int(1.5*SR); put(norm(bp(noise(1.5),400,3500))*np.linspace(.1,1,n)**2*fade(np.ones(n),.05,.05),at(7,194),.05)
-    t=np.arange(int(1.2*SR))/SR; put(np.sin(2*np.pi*(50*t+14*(1-np.exp(-t*18))/3))*np.exp(-t/.22),at(7,230),.34); put(clang(230,.35,12,8),at(7,230),.13)
-    for a,b,v,p in((258,352,.09,.5),(364,436,.15,2.)):      # metal flowing: rising groan while the die is moving
+    put(clang(900,.09,8,3),at(7,E7['seat']),.13); put(norm(noise(.05))*env(int(.05*SR),.001,.01),at(7,E7['seat']),.05)
+    n=int(1.5*SR); put(norm(bp(noise(1.5),400,3500))*np.linspace(.1,1,n)**2*fade(np.ones(n),.05,.05),at(7,E7['app']),.05)
+    t=np.arange(int(1.2*SR))/SR; put(np.sin(2*np.pi*(50*t+14*(1-np.exp(-t*18))/3))*np.exp(-t/.22),at(7,E7['hit']),.34); put(clang(230,.35,12,8),at(7,E7['hit']),.13)
+    for a,b,v,p in((*E7['f1'],.09,.5),(*E7['f2'],.15,2.)):      # metal flowing: rising groan while the die is moving
         d=(b-a)/FPS; n=int(d*SR); t=np.arange(n)/SR; u=t/d; put(fade((norm(bp(noise(d+.01)[:n],60,300))+.5*np.sin(2*np.pi*np.cumsum(56+26*u)/SR)+.18*np.sin(2*np.pi*np.cumsum(600+260*u)/SR)*u**2)*(.35+.65*u**p),.15,.2),at(7,a),v)
-    t=np.arange(int(.9*SR))/SR; put(np.sin(2*np.pi*41*t)*np.exp(-t/.2),at(7,436),.32); put(clang(160,.3,10,9),at(7,436),.08)
-    put(norm(bp(noise(1.),1500,12000))*env(SR,.005,.2),at(7,550),.13); x=noise(1.8); put(norm(bp(x,300,2400))*np.hanning(len(x)),at(7,553),.07); put(clang(520,.12,8,12),at(7,600),.09); put(norm(bp(noise(1.4),200,1500))*np.hanning(int(1.4*SR)),at(7,601),.05)
+    t=np.arange(int(.9*SR))/SR; put(np.sin(2*np.pi*41*t)*np.exp(-t/.2),at(7,E7['f2'][1]),.32); put(clang(160,.3,10,9),at(7,E7['f2'][1]),.08)
+    put(norm(bp(noise(1.),1500,12000))*env(SR,.005,.2),at(7,E7['dec']),.13); x=noise(1.8); put(norm(bp(x,300,2400))*np.hanning(len(x)),at(7,E7['ret']),.07); put(clang(520,.12,8,12),at(7,E7['kick']),.09); put(norm(bp(noise(1.4),200,1500))*np.hanning(int(1.4*SR)),at(7,E7['kick']+1),.05)
     for q in ST7: put(clang(1250,.05,4,44),at(7,q),.022)      # soft tick on each new step
+if CLR: put(clang(1100,.07,7,14),at(3,66),.10)      # slug drops onto the kick-out pin
 # 6 finished parts : light pin-on-steel ring
 put(clang(2350,.35,8,21),at(6,3),.10,.2); put(clang(2900,.25,8,22),at(6,8),.05,.3)
 for d,a in((.031,.18),(.047,.14),(.083,.10),(.131,.07),(.19,.045)):      # hall reflections
@@ -68,12 +69,14 @@ a=['ffmpeg','-v','error','-y'];
 for s,_ in LEN: a+=['-framerate','24','-i',f'{F}/s{s}/%04d.png']
 a+=['-i',f'{F}/audio.wav']; NS=len(LEN)
 if SEC: a+=['-framerate','24','-i',f'{F}/s7lab/%04d.png']
+if CLR: a+=['-framerate','24','-i',f'{F}/s6lab/%04d.png']
 fc=''
 for i,(s,_) in enumerate(LEN):    # scale to 1080p, light temporal clean-up, bloom (halation) on the hot metal, contrast, vignette, grain
     if s==7:      # clean diagram look: no bloom or vignette, labels added after scaling so they stay sharp
         fc+=(f'[{NS+1}]format=yuva444p,setsar=1[lab];[{i}]scale=1920:1080:flags=lanczos:out_color_matrix=bt709:out_range=tv,format=yuv444p,setsar=1,hqdn3d=1:1:2:2,unsharp=5:5:0.4[c{i}];[c{i}][lab]overlay=format=yuv444:shortest=1,fade=in:0:8,fade=out:640:8,format=yuv420p[v{i}];'); continue
     b={1:.30,2:.12,3:.30,4:.34,5:.30,6:.08}[s]*(.35 if COLD and s!=6 else 1); sat={6:.9,2:1.02}.get(s,1.0 if COLD else 1.06)
     fc+=(f'[{i}]scale=1920:1080:flags=lanczos:out_color_matrix=bt709,format=yuv444p10le,setsar=1,hqdn3d=1.2:1.2:1.2:1.2,unsharp=5:5:0.55,scale=in_color_matrix=bt709,format=gbrp,split[a{i}][h{i}];[h{i}]curves=all=\'0/0 0.55/0 0.85/0.6 1/1\',scale=480:270,gblur=sigma=11,scale=1920:1080,format=gbrp[g{i}];'
-         f'[a{i}][g{i}]blend=all_mode=screen:all_opacity={b},scale=out_color_matrix=bt709:out_range=tv,format=yuv444p,eq=contrast=1.03:brightness=0.01:saturation={sat},vignette=PI/6,noise=alls=3:allf=t,format=yuv420p[v{i}];')
+         f'[a{i}][g{i}]blend=all_mode=screen:all_opacity={b},scale=out_color_matrix=bt709:out_range=tv,format=yuv444p,eq=contrast=1.03:brightness=0.01:saturation={sat},vignette=PI/6,noise=alls=3:allf=t,format=yuv420p[{"n" if CLR and s==6 else "v"}{i}];')
+    if CLR and s==6: fc+=f'[{NS+2}]format=yuva444p,setsar=1[lab6];[n{i}][lab6]overlay=format=yuv420:shortest=1,format=yuv420p[v{i}];'
 fc+=''.join(f'[v{i}]' for i in range(NS))+f'concat=n={NS}:v=1:a=0,fade=in:0:8,fade=out:st={DUR-.7}:d=0.7[v]'
 subprocess.run(a+['-filter_complex',fc,'-map','[v]','-map',f'{NS}:a','-c:v','libx264','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-color_range','tv','-crf','20','-maxrate','24M','-bufsize','48M','-preset','medium','-c:a','aac','-b:a','192k','-movflags','+faststart','-shortest',O],check=True); print('ok',O,round(DUR,2),'s')

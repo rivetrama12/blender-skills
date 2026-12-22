@@ -8,8 +8,9 @@ ap=argparse.ArgumentParser()
 ap.add_argument('--assets',default='.');ap.add_argument('--out',default='out');ap.add_argument('--shot',type=int,default=2)
 ap.add_argument('--frames',default='');ap.add_argument('--step',type=int,default=1);ap.add_argument('--res',type=int,default=1280)
 ap.add_argument('--spp',type=int,default=48);ap.add_argument('--stills',default='');ap.add_argument('--threads',type=int,default=0)
-ap.add_argument('--cold',action='store_true',help='room-temperature heading: phosphated, oiled blank, no coil/glow/sparks'); A=ap.parse_args(); COLD=A.cold; A.assets=os.path.abspath(A.assets); A.out=os.path.abspath(A.out)
-SHOT=A.shot; LEN={1:72,2:100,3:78,4:108 if A.cold else 120,5:84,6:84}[SHOT]
+ap.add_argument('--cold',action='store_true',help='room-temperature heading: phosphated, oiled blank, no coil/glow/sparks'); ap.add_argument('--collar',action='store_true',help='cold-forge a 7/8 in collar preform instead of the pin head')
+A=ap.parse_args(); COL_=A.collar; A.cold=A.cold or COL_; COLD=A.cold; A.assets=os.path.abspath(A.assets); A.out=os.path.abspath(A.out)
+SHOT=A.shot; LEN={1:72,2:100,3:78,4:108 if A.cold else 120,5:84,6:168 if COL_ else 84}[SHOT]
 random.seed(4); rng=np.random.default_rng(4)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 S=bpy.context.scene; pi=math.pi
@@ -166,6 +167,9 @@ def cap_screw(loc,r=.009,parent=None,rot=(0,0,0)):
 # ---------------------------------------------------------------- PRESS
 DZ=.98                       # die face height
 R0=.011; RH=.020; GAP=.0015; CAV=.0125; RS=(RH**2+CAV**2)/(2*CAV)   # shank r, head r, closing gap, cavity depth, crown sphere radius
+if COL_:
+    sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); import collar_geo as G
+    RH=G.RF; GAP=G.SEND
 def press():
     box('base',(1.0,.80,.66),(0,0,.42),'blue',.012); box('plinth',(1.1,.9,.09),(0,0,.045),'dark',.008)
     box('panel',(.62,.012,.40),(0,-.405,.44),'grey',.005)
@@ -183,8 +187,8 @@ def press():
     for k in range(6): a=2*pi*k/6+.5; cap_screw((.099*math.cos(a),.099*math.sin(a),.936),.0065)
     for sx in(-1,1):
         box('clamp',(.13,.05,.026),(sx*.225,0,.925),'mach',.004); hexb('cn',.018,.022,(sx*.235,0,.949)); cyl('stud',.009,.06,(sx*.235,0,.965),'bolt'); box('heel',(.04,.05,.085),(sx*.275,0,.872),'bolt',.003)
-    rb=.0113
-    lathe('die',[(.075,.9),(.075,DZ-.003),(.072,DZ),(.040,DZ),(.0395,DZ-.0006),(.0385,DZ-.0006),(.038,DZ),(rb+.0012,DZ),(rb+.0004,DZ-.0004),(rb,DZ-.0014),(rb,.88)],'die',seg=128)
+    rb=.0159 if COL_ else .0113
+    lathe('die',[(.075,.9),(.075,DZ-.003),(.072,DZ)]+([(.0467,DZ),(.0462,DZ-.0006),(.0458,DZ-.0006),(.0453,DZ),(.0287,DZ),(.0282,DZ-.0006),(.0278,DZ-.0006),(.0273,DZ)] if COL_ else [(.040,DZ),(.0395,DZ-.0006),(.0385,DZ-.0006),(.038,DZ)])+[(rb+.0012,DZ),(rb+.0004,DZ-.0004),(rb,DZ-.0014),(rb,.88)],'die',seg=128)
     # columns
     for x in(-.40,.40):
         for y in(-.28,.28):
@@ -193,7 +197,7 @@ def press():
     box('crown',(1.02,.80,.34),(0,0,2.22),'blue',.014); box('crownlip',(1.06,.84,.03),(0,0,2.06),'blue',.005)
     cyl('mainCyl',.21,.42,(0,0,2.6),'blue',.01,96); cyl('cylflange',.25,.05,(0,0,2.42),'mach',.006,96); cyl('cylcap',.23,.05,(0,0,2.83),'mach',.006,96)
     for k in range(12): a=2*pi*k/12; hexb('cb',.015,.02,(.228*math.cos(a),.228*math.sin(a),2.455))
-    text('HYDRAULIC PRESS',.07,(0,-.402,2.27),(pi/2,0,0),'white'); text('500 T  ·  COLD HEADING' if COLD else '160 T  ·  HOT HEADING',.034,(0,-.402,2.185),(pi/2,0,0),'white')
+    text('HYDRAULIC PRESS',.07,(0,-.402,2.27),(pi/2,0,0),'white'); text('500 T  ·  COLD FORGING' if COL_ else '500 T  ·  COLD HEADING' if COLD else '160 T  ·  HOT HEADING',.034,(0,-.402,2.185),(pi/2,0,0),'white')
     # gauge
     cyl('gauge',.055,.03,(-.40,-.415,2.22),'chrome',.004,48,rot=(pi/2,0,0)); cyl('gface',.049,.002,(-.40,-.431,2.22),'glass',.0002,48,rot=(pi/2,0,0))
     for k in range(11): a=-.75*pi*(k/5-1); box('tick',(.002,.001,.008),(-.40+.041*math.sin(a),-.4325,2.22+.041*math.cos(a)),'black',0,rot=(0,a,0))
@@ -231,9 +235,13 @@ def press():
     cyl('pplate',.17,.045,(0,0,zb-.0225),'tool',.004,96,s); lathe('pholder',[(.105,zb-.045),(.105,.100),(.099,.094),(.0385,.094)],'tool',seg=96,parent=s)
     for k in range(6): a=2*pi*k/6+.3; cap_screw((.072*math.cos(a),.072*math.sin(a),.094),.0085,s,(pi,0,0)); 
     for k in range(6): a=2*pi*k/6; cap_screw((.138*math.cos(a),.138*math.sin(a),zb-.045),.010,s,(pi,0,0))
+    if COL_:   # extrusion punch fixed to the slide; flange/stripper sleeve slides on it
+        rr=np.linspace(0,G.RA,24); lathe('punch',[(float(r),float(G.nose(r))-G.C) for r in rr]+[(G.RA,.1)],'punch',seg=128,parent=s)
+        global SLV; SLV=empty('SLEEVE',(0,0,0),s); lathe('sleeve',[(.0111,.135),(.038,.135),(.038,.018),(.034,.004),(.0325,0),(.0113,0),(.0111,.0003)],'punch',seg=128,parent=SLV)
     pr=[(.038,.1),(.038,.018),(.034,.004),(.0325,0),(RH+.0007,0),(RH+.0001,.0004)]
     for k in range(1,25): a=k/24*math.asin(RH/RS); a=math.asin(RH/RS)-a; pr.append((RS*math.sin(a),RS*math.cos(a)-(RS-CAV)))
-    pr=[(r,z) for r,z in pr]; pr[-1]=(0,CAV); lathe('punch',pr,'punch' if COLD else 'die',seg=128,parent=s)
+    pr=[(r,z) for r,z in pr]; pr[-1]=(0,CAV)
+    if not COL_: lathe('punch',pr,'punch' if COLD else 'die',seg=128,parent=s)
     # lube nozzles
     for sx in(-1,1):
         tube('lube',[(sx*.30,.16,.88),(sx*.30,.16,1.02),(sx*.25,.14,1.07),(sx*.19,.105,1.05)],.006,'copper'); cyl('noz',.009,.03,(sx*.18,.10,1.045),'chrome',.002,16,rot=(0,sx*1.1,0))
@@ -327,6 +335,8 @@ def cold_mat():
     m.l(wet,m.b.inputs['Coat Weight']); m.set(Coat_Roughness=.06,Coat_IOR=1.47)
     m.bump(m.math('ADD',m.math('MULTIPLY',n2,m.math('SUBTRACT',1.,m.math('MULTIPLY',b,.8))),m.math('MULTIPLY',st,.35)),.35,.0002); return m.m
 if COLD: M['oil']=oil_mat(); M['cold']=cold_mat()
+if COL_:
+    H0=G.HS-G.ZB; LS=G.ZB; NB=36; NP=sum(G.SEGN)-NB; REST=G.rest_coords(); _st=np.cumsum(G.SEGN)      # slug top sits below the die face
 def make_billet():
     n=NB+NP; v=np.zeros((n*SEG,3)); f=[(i*SEG+k,i*SEG+(k+1)%SEG,(i+1)*SEG+(k+1)%SEG,(i+1)*SEG+k) for i in range(n-1) for k in range(SEG)]
     me=bpy.data.meshes.new('billet'); me.from_pydata(v.tolist(),[],f)
@@ -334,6 +344,10 @@ def make_billet():
     R,Z=REST; me.attributes['rest'].data.foreach_set('vector',np.stack([np.outer(R,CT),np.outer(R,ST),np.repeat(Z[:,None],SEG,1)],-1).ravel())
     o=add('BILLET',me,M['cold'] if COLD else billet_mat(),smooth=0); me.shade_smooth(); return o
 def set_billet(o,face,Thot,Tsh,chill=0.,crown=0.,front=-1.,shank=0.):
+    if COL_:
+        R,Z=G.outline(face); q=G.state(face); co=np.stack([R[:,None]*CT,R[:,None]*ST,np.repeat(Z[:,None],SEG,1)],-1); me=o.data; me.vertices.foreach_set('co',co.ravel()); i=np.arange(len(R)); u=min(1,max(0,(G.HS-q['w'])/(G.HS-G.WEB)))
+        sq=0 if q['rf'] is None else min(1,(q['rf']-G.RB)/(G.RF-G.RB)); b=np.where(i<_st[0],.55,np.where(i<_st[1],np.where(Z>-.0002,.75*sq,.75*min(1,u*4)*(shank if shank else 1)),np.where(i<_st[2],.55 if u==0 else .35+.6*sq,1.05 if u>0 else .5)))
+        me.attributes['burn'].data.foreach_set('value',np.repeat(b[:,None],SEG,1).ravel().astype('f')); run=min(1,max(0,(H0-front)/.02)); me.attributes['wet'].data.foreach_set('value',((co[...,2]-front-(.001+.003*run)*RUNS)/.0015).ravel().astype('f')); me.update(); return
     r,z=outline(face); w=min(1,max(0,(H0+.0 - (min(H0,face+CAV)))/(H0-GAP-CAV)))
     r=r*1.0; wob=1+.035*math.sin(pi*w)*WOB            # slight natural eccentricity mid-stroke, vanishes when die-filled
     R=np.r_[shr,r]; Z=np.r_[shz,z]; Wm=np.ones((NB+NP,SEG)); Wm[NB:]=wob
@@ -450,7 +464,7 @@ def oiler():
     """rack of phosphated blanks; the front one is flooded with forming oil"""
     box('icab',(.46,.46,.86),(CO.x,CO.y,.43),'grey',.012); box('ictop',(.44,.44,.02),(CO.x,CO.y,.87),'mach',.004)
     box('icdoor',(.36,.008,.6),(CO.x,CO.y-.233,.42),'dark',.004); text('BLANK FEED  ·  OIL',.026,(CO.x,CO.y-.2385,.62),(pi/2,0,0),'white')
-    zp=CO.z-.040; box('rack',(.40,.26,.014),(CO.x,CO.y+.075,zp-.007),'mach',.002)
+    zp=CO.z-(LS-.003 if COL_ else .040); nr_=.0048 if COL_ else 0; box('rack',(.40,.26,.014),(CO.x,CO.y+.075,zp-.007),'mach',.002)
     for sx in(-1,1):
         for sy in(-.03,.18): cyl('rleg',.012,zp-.014-.88,(CO.x+sx*.18,CO.y+sy,(zp-.014+.88)/2),'chrome',.001,24)
     var={}
@@ -458,14 +472,14 @@ def oiler():
         o=make_billet(); set_billet(o,1.,0,0,front=-1. if w else 1.); var[w]=o.data; o.hide_render=True; o.hide_viewport=True
     for i in range(-4,5):
         for j in range(4):
-            x,y=CO.x+i*.043,CO.y+j*.052; lathe('nest',[(.0113,zp),(.0145,zp),(.0145,zp+.0022),(.0139,zp+.0028),(.0118,zp+.0028),(.0113,zp+.002),(.0113,zp)],'bolt',(x,y,0),48)
-            if (i,j)==(0,0): cyl('hole',.0112,.0004,(x,y,zp),'black',0,32); continue
+            x,y=CO.x+i*.043,CO.y+j*.052; lathe('nest',[(r_+nr_,z_) for r_,z_ in((.0113,zp),(.0145,zp),(.0145,zp+.0022),(.0139,zp+.0028),(.0118,zp+.0028),(.0113,zp+.002),(.0113,zp))],'bolt',(x,y,0),48)
+            if (i,j)==(0,0): cyl('hole',.0112+nr_,.0004,(x,y,zp),'black',0,32); continue
             q=bpy.data.objects.new('blank',var[1 if (i<0 and j==0) else 0]); COL.objects.link(q); q.location=(x,y,CO.z+rng.uniform(-.0006,.0006)); q.rotation_euler=(rng.normal(0,.006),rng.normal(0,.006),rng.uniform(0,6))
     if SHOT!=1: return None
-    z=CO.z+.052; tube('oilpipe',[(CO.x+.13,CO.y+.05,z+.07),(CO.x+.06,CO.y+.03,z+.075),(CO.x+.012,CO.y+.004,z+.066),(CO.x,CO.y,z+.045),(CO.x,CO.y,z+.012)],.0055,'copper')
+    z=CO.z+(.022 if COL_ else .052); tube('oilpipe',[(CO.x+.13,CO.y+.05,z+.07),(CO.x+.06,CO.y+.03,z+.075),(CO.x+.012,CO.y+.004,z+.066),(CO.x,CO.y,z+.045),(CO.x,CO.y,z+.012)],.0055,'copper')
     lathe('oiltip',[(.0022,z),(.0042,z),(.0062,z+.008),(.0075,z+.009),(.0075,z+.020),(.0022,z+.020)],'chrome',(CO.x,CO.y,0),32)
     h=z-CO.z-H0; e=lathe('stream',[(.0021*(1-.35*k/20)+.0022*max(0,(k-18)/2)**2,-h*k/20) for k in range(21)],'oil',(CO.x,CO.y,z+.0005),24)
-    d=lathe('puddle',[(.0113,.0009),(.016,.0010),(.0205,.0007),(.022,0)],'oil',(CO.x,CO.y,zp+.0002),64); return e,d
+    d=lathe('puddle',[(.0113+nr_,.0009),(.016+nr_,.0010),(.0205+nr_*.6,.0007),(.022+nr_*.6,0)],'oil',(CO.x,CO.y,zp+.0002),64); return e,d
 def pinprof():
     """finished pin, head at the bottom (z=0 crown apex .. tail up)"""
     p=[]; a0=math.asin(RH/RS)
@@ -478,6 +492,20 @@ def pinprof():
     for k in range(7): p+=[(R0-.0018,z+.0008),(R0-.0018,z+.0016),(R0-.0008,z+.0024),(R0-.0008,z+.003)]; z+=.0034   # pintail pull grooves
     p+=[(R0-.0009,z+.002),(R0-.0025,z+.0036),(0,z+.0036)]; return p
 TB=Vector((.55,-1.25,.86))
+def parts_collar():
+    """tray of semi-finished collars; in front one lying on its side and one sawn in half to show the web"""
+    box('ttop',(.86,.56,.03),(TB.x,TB.y,TB.z-.015),'mach',.004)
+    for x in(-.4,.4):
+        for y in(-.25,.25): box('tleg',(.05,.05,.83),(TB.x+x,TB.y+y,.415),'dark',.004)
+    box('nest',(.56,.36,.012),(TB.x,TB.y+.06,TB.z+.006),'dark',.003); o=make_billet(); set_billet(o,GAP,0,0,front=-1.,shank=1.); o.hide_render=True; me=o.data
+    for i in range(10):
+        for j in range(6): q=bpy.data.objects.new('pre',me); COL.objects.link(q); q.location=(TB.x-.2475+i*.055,TB.y-.0775+j*.055,TB.z+.012+G.ZB); q.rotation_euler=(0,0,rng.uniform(0,6))
+    q=bpy.data.objects.new('lying',me); COL.objects.link(q); t=math.asin((G.RF-G.RB)/G.ZB); q.rotation_euler=(pi/2-t,0,-.42); q.location=(TB.x-.062,TB.y-.172,TB.z+G.RF)      # bore faces the camera
+    R,Z=G.outline(GAP); n=len(R); sg=96; v=[(r*math.cos(pi*k/sg),r*math.sin(pi*k/sg),z) for k in range(sg+1) for r,z in zip(R,Z)]; f=[(k*n+i,k*n+i+1,(k+1)*n+i+1,(k+1)*n+i) for k in range(sg) for i in range(n-1)]
+    hm=bpy.data.meshes.new('half'); hm.from_pydata(v,[],f); h=add('half',hm,'pin',(TB.x+.012,TB.y-.172,TB.z+G.ZB),(0,0,.10),smooth=40)
+    from mathutils.geometry import tessellate_polygon
+    P=[Vector((r,0,z)) for r,z in zip(R,Z)]; P=[p for i,p in enumerate(P) if i==0 or (p-P[i-1]).length>1e-6]; L=P+[Vector((-p.x,0,p.z)) for p in P[::-1][1:-1]]; T=tessellate_polygon([[Vector((p.x,p.z,0)) for p in L]])
+    fm=bpy.data.meshes.new('cut'); fm.from_pydata([tuple(p) for p in L],[],[tuple(t_) for t_ in T]); m=steel('SawnFace',(.50,.49,.47),(.30,.40),.0,scale=30,stretch=(.05,1,1),bump=.05); add('cut',fm,m,(0,-.00005,0),parent=h,smooth=0)
 def parts():
     box('ttop',(.86,.56,.03),(TB.x,TB.y,TB.z-.015),'mach',.004)
     for x in(-.4,.4):
@@ -534,7 +562,8 @@ OIL=None
 if SHOT in(1,2):
     if COLD: OIL=oiler()
     else: coil()
-if SHOT==6: parts()
+if SHOT==6: parts_collar() if COL_ else parts()
+if COL_ and SHOT in(4,5): cyl('kopin',.0157,.09,(0,0,-LS-.045),'chrome',.0006,64,BI)
 if SHOT in(1,2,6): factory()
 # lights: overhead softboxes like high-bay LED strips, cool rim, warm practical
 light('key',(-1.4,-2.2,3.3),(0,0,1.),1.4,95,(1,.95,.88),.5); light('rimL',(-1.9,1.6,2.4),(0,0,1.05),.5,70,(.62,.78,1),1.4); light('rimR',(1.9,1.3,2.6),(0,0,1.05),.4,60,(.75,.87,1),1.6)
@@ -554,11 +583,11 @@ def look(p,t,lens,fst,f,shake=1.,focus=None,roll=0):
     p,t=Vector(p),Vector(t); k=shake*(p-t).length*.0016; q=f*.045
     j=Vector((mnoise.noise((q,1,0)),mnoise.noise((q,5,0)),mnoise.noise((q,9,0))))*k; j2=Vector((mnoise.noise((q*4,2,0)),0,mnoise.noise((q*4,7,0))))*k*.25
     cam.location=p+j; cam.rotation_euler=(t+j*.4+j2-cam.location).to_track_quat('-Z','Y').to_euler(); cd.lens=lens; cd.dof.aperture_fstop=fst; tgt.location=Vector(focus) if focus else t
-DIE=Vector((0,0,DZ)); JAW=.013
+DIE=Vector((0,0,DZ)); JAW=-.0075 if COL_ else .013; FT=G.SCON if COL_ else H0-CAV+.0029; GR=.0048 if COL_ else 0      # slide height at first touch, extra jaw opening
 def face_press(f):        # shot 4 punch-face height above die
     f0=30.; 
-    if f<f0: return lerp(.115,H0-CAV+.0029,(max(0,f)/f0)**1.15)       # fast approach -> touch
-    u=ss(0,1,(f-f0)/62)*.55+min(1,(f-f0)/62)*.45; return lerp(H0-CAV+.0029,GAP,min(1,u))
+    if f<f0: return lerp(.115,FT,(max(0,f)/f0)**1.15)       # fast approach -> touch
+    u=ss(0,1,(f-f0)/62)*.55+min(1,(f-f0)/62)*.45; return lerp(FT,GAP,min(1,u))
 sp=sm=None
 if COLD and SHOT in(3,4,5): sp=Drops({3:[],4:[(30,34,.40,.022)]+[(36+i*4,5,.30,.010*(1-i/16)) for i in range(13)]+[(86,34,.55,.0015)],5:[(-40,60,.45,.004),(3,8,.2,.006)]}[SHOT])
 elif SHOT==4: sp=Sparks([(30,90,1.0,.022),(33,40,.8,.018)]+[(38+i*3,16,.75,.012*(1-i/20)) for i in range(17)]+[(86,60,1.1,.003)])
@@ -567,6 +596,7 @@ def rig(f):
     """rigid motion (keyframed for motion blur)"""
     if SHOT==1:
         SL.location.z=DZ+.3; BI.location=CO; u=ss(-20,LEN+10,f)
+        if COL_: look((CO.x-.115+.08*u,CO.y-.215+.02*u,CO.z+.050-.015*u),(CO.x+.004,CO.y,CO.z-.010),50,3.6,f,1,(CO.x,CO.y-.015,CO.z-.010)); return
         if COLD: look((CO.x-.13+.09*u,CO.y-.27+.02*u,CO.z+.075-.02*u),(CO.x+.004,CO.y,CO.z+.004),50,3.6,f,1,(CO.x,CO.y-.010,CO.z)); return
         look((CO.x-.10+.09*u,CO.y-.235+.02*u,CO.z+.085-.02*u),(CO.x+.012,CO.y,CO.z-.006),58,3.2,f,1,(CO.x,CO.y-.009,CO.z-.0))
     elif SHOT==2:
@@ -574,22 +604,24 @@ def rig(f):
         SL.location.z=DZ+lerp(.06,.30,ss(0,46,f)); u=ss(6,82,f)
         a=CO+Vector((0,0,.11)); b=DIE+Vector((0,0,.085)); ang0=math.atan2(a.y-RB.y,a.x-RB.x); ang1=math.atan2(b.y-RB.y,b.x-RB.x); r0_=(a-RB).xy.length; r1_=(b-RB).xy.length
         an=lerp(ang0,ang1,ss(0,.62,u)); rr=lerp(r0_-.38*math.sin(pi*min(1,u*1.2)),r1_,ss(.45,1,u)) ; P=Vector((RB.x+rr*math.cos(an),RB.y+rr*math.sin(an),lerp(a.z,b.z,u)+.05*math.sin(pi*u))); BI.location=P
-        pose(RO,P+Vector((0,0,JAW)),0); v=ss(-10,LEN+30,f); look((1.55-.5*v,-3.15+.55*v,1.42),(-.12+.08*v,-.1,1.31),29,2.8,f,1.2,(0,0,1.1) if f>60 else tuple(Vector((P.x,P.y,P.z)).lerp(Vector((0,0,1.1)),ss(30,60,f))))
+        pose(RO,P+Vector((0,0,JAW)),GR); v=ss(-10,LEN+30,f); look((1.55-.5*v,-3.15+.55*v,1.42),(-.12+.08*v,-.1,1.31),29,2.8,f,1.2,(0,0,1.1) if f>60 else tuple(Vector((P.x,P.y,P.z)).lerp(Vector((0,0,1.1)),ss(30,60,f))))
     elif SHOT==3:
-        SL.location.z=DZ+.30; dz=lerp(.082,0,ss(2,34,f)); BI.location=DIE+Vector((0,0,dz)); out=ss(46,72,f); op=.011*ss(38,45,f)
+        SL.location.z=DZ+.30; dz=lerp(.062,.0178,ss(2,34,f)) if COL_ else lerp(.082,0,ss(2,34,f)); BI.location=DIE+Vector((0,0,dz*(1-ss(50,66,f)) if COL_ else dz)); out=ss(46,72,f); op=.011*ss(38,45,f)+GR
         pose(RO,DIE+Vector((-.42*out,0,dz+JAW+.05*ss(56,74,f))),op); u=ss(-15,LEN+10,f)
         look((.20-.05*u,-.40+.05*u,DZ+.135-.03*u),(-.012,0,DZ+.027-.008*u),62,4.0,f,1,(0,-.008,DZ+.012+dz*.4))
     elif SHOT==4:
         SL.location.z=DZ+face_press(f); BI.location=DIE; u=f/LEN; cz=.026 if COLD else .052; k=.0011*math.exp(-max(0,f-31)/5)*math.sin((f-31)*2.4)*(f>31)
         look((-.115+.05*u,-.315+.035*u,DZ+cz-.006*u),(0,0,DZ+.0145-.003*u+k),75,4.5,f,.8,(0,-.013,DZ+.008))
     elif SHOT==5:
-        SL.location.z=DZ+GAP+.27*ss(2,52,f); BI.location=DIE+Vector((0,0,.046*ss(34,58,f))); pose(RO,DIE+Vector((-.42*(1-ss(50,80,f)),0,.046-.010+.012)),.013)
-        for n,s_ in(('f1',1),('f2',-1)): RO[n].location.y=s_*.013
+        SL.location.z=DZ+GAP+.27*ss(2,52,f); BI.location=DIE+Vector((0,0,(.0262 if COL_ else .046)*ss(34,58,f))); pose(RO,DIE+Vector((-.42*(1-ss(50,80,f)),0,.0135 if COL_ else .046-.010+.012)),.013)
+        for n,s_ in(('f1',1),('f2',-1)): RO[n].location.y=s_*(.013+GR)
+        if COL_: SLV.location.z=-min(.27*ss(2,52,f),.0265)
         u=ss(0,LEN,f); look((.17-.10*u,-.30-.02*u,DZ+.10+.02*u),(0,0,DZ+.012+.022*u),66,4.0,f,1,(0,-.014,DZ+.012+.034*u))
     else:
         c=f/LEN; SL.location.z=DZ+lerp(.02,.29,ss(20,80,f)); BI.location=DIE; u=ss(-12,LEN+12,f)
+        if COL_: look((TB.x-.105+.085*u,TB.y-.425+.02*u,TB.z+.105-.02*u),(TB.x-.020+.004*u,TB.y-.135,TB.z+.021),46,5.0,f,.8,(TB.x-.01,TB.y-.178,TB.z+.02)); return
         look((TB.x-.20+.23*u,TB.y-.50+.035*u,TB.z+.175-.045*u),(TB.x-.02+.015*u,TB.y-.10,TB.z+.050),40,3.6,f,.8,(TB.x-.03,TB.y-.17,TB.z+.025))
-MOV=[cam,tgt,SL,BI]+([RO[k] for k in('yaw','a','b','w','f1','f2')] if RO else [])
+MOV=[cam,tgt,SL,BI]+([SLV] if COL_ else [])+([RO[k] for k in('yaw','a','b','w','f1','f2')] if RO else [])
 for f in range(-1,LEN+2):
     rig(f)
     for o in MOV: o.keyframe_insert('location',frame=f); o.keyframe_insert('rotation_euler',frame=f)
@@ -600,7 +632,7 @@ def state(f):
     if COLD:
         face,front,sh={4:face_press(f),5:GAP,6:GAP}.get(SHOT,1.),-1.,.0
         if SHOT==1:
-            front=lerp(H0+.012,-.075,min(1,max(0,(f-12)/50))**.8); e,d=OIL; k=min(1,max(0,(f-7)/5)); e.hide_render=f<7 or f>64; e.scale=(1,1,max(.01,k)); u=ss(38,72,f); d.hide_render=f<38; d.scale=(1+.35*(u-1)*.5,)*2+(1,)
+            front=lerp(H0+(.004 if COL_ else .012),-LS-.007 if COL_ else -.075,min(1,max(0,(f-12)/50))**.8); e,d=OIL; k=min(1,max(0,(f-7)/5)); e.hide_render=f<7 or f>64; e.scale=(1,1,max(.01,k)); u=ss(38,72,f); d.hide_render=f<38; d.scale=(1+.35*(u-1)*.5,)*2+(1,)
         if SHOT==5: sh=.38
         if SHOT==6: sh=.38
         if sp: sp.frame(f,.42)
@@ -628,8 +660,15 @@ if A.threads: R.threads_mode='FIXED'; R.threads=A.threads
 R.image_settings.file_format='PNG'; R.image_settings.color_depth='8'
 S.view_settings.view_transform='AgX'; S.view_settings.look='AgX - Punchy'; S.view_settings.exposure={1:.35,2:.55,3:.25,4:.25,5:.25,6:.35}[SHOT]+(.25 if COLD and SHOT in(1,3,4,5) else 0)
 S.frame_start=0; S.frame_end=LEN-1
+R.resolution_percentage=100
 fr=[int(x) for x in A.stills.split(',')] if A.stills else range(*( [0,LEN,A.step] if not A.frames else [int(A.frames.split('-')[0]),int(A.frames.split('-')[1])+1,A.step]))
 os.makedirs(f'{A.out}/s{SHOT}',exist_ok=True)
+if COL_ and SHOT==6:      # screen positions for the closing labels
+    import json; from bpy_extras.object_utils import world_to_camera_view as wcv
+    h=bpy.data.objects['half']; l_=bpy.data.objects['lying']; o=[]
+    for f in range(LEN):
+        S.frame_set(f); P=dict(web=h.matrix_world@Vector((.003,0,-G.ZB+.0028)),flange=h.matrix_world@Vector((G.RF-.002,0,G.TF*.5)),bore=l_.matrix_world@Vector((0,-.006,G.TF-.002))); o.append({k:[round(q,2) for q in(lambda c:(c.x*1920,(1-c.y)*1080))(wcv(S,cam,v))] for k,v in P.items()})
+    json.dump(o,open(f'{A.out}/s6.json','w'))
 for f in fr:
     p=f'{A.out}/s{SHOT}/{f:04d}.png'
     if os.path.exists(p) and not A.stills: continue
