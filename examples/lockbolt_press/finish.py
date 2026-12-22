@@ -51,8 +51,8 @@ a=['ffmpeg','-v','error','-y'];
 for s,_ in LEN: a+=['-framerate','24','-i',f'{F}/s{s}/%04d.png']
 a+=['-i',f'{F}/audio.wav']; hot='1.14' ; fc=''
 for i,(s,_) in enumerate(LEN):    # scale to 1080p, light temporal clean-up, bloom (halation) on the hot metal, contrast, vignette, grain
-    b={1:.30,2:.12,3:.30,4:.34,5:.30,6:.08}[s]; sat={6:.9,2:1.02}.get(s,1.18)
-    fc+=(f'[{i}]scale=1920:1080:flags=lanczos,setsar=1,hqdn3d=1.2:1.2:2.5:2.5,unsharp=5:5:0.55,format=gbrp,split[a{i}][h{i}];[h{i}]curves=all=\'0/0 0.55/0 0.85/0.6 1/1\',scale=480:270,gblur=sigma=11,scale=1920:1080,format=gbrp[g{i}];'
-         f'[a{i}][g{i}]blend=all_mode=screen:all_opacity={b},eq=contrast=1.06:saturation={sat},vignette=PI/5.2,noise=alls=5:allf=t,format=yuv420p[v{i}];')
+    b={1:.30,2:.12,3:.30,4:.34,5:.30,6:.08}[s]; sat={6:.9,2:1.02}.get(s,1.06)
+    fc+=(f'[{i}]scale=1920:1080:flags=lanczos:out_color_matrix=bt709,format=yuv444p10le,setsar=1,hqdn3d=1.2:1.2:1.2:1.2,unsharp=5:5:0.55,scale=in_color_matrix=bt709,format=gbrp,split[a{i}][h{i}];[h{i}]curves=all=\'0/0 0.55/0 0.85/0.6 1/1\',scale=480:270,gblur=sigma=11,scale=1920:1080,format=gbrp[g{i}];'
+         f'[a{i}][g{i}]blend=all_mode=screen:all_opacity={b},scale=out_color_matrix=bt709:out_range=tv,format=yuv444p,eq=contrast=1.03:brightness=0.01:saturation={sat},vignette=PI/6,noise=alls=3:allf=t,format=yuv420p[v{i}];')
 fc+=''.join(f'[v{i}]' for i in range(6))+f'concat=n=6:v=1:a=0,fade=in:0:8,fade=out:st={DUR-.7}:d=0.7[v]'
-subprocess.run(a+['-filter_complex',fc,'-map','[v]','-map','6:a','-c:v','libx264','-crf','17','-preset','medium','-c:a','aac','-b:a','192k','-movflags','+faststart','-shortest',O],check=True); print('ok',O,round(DUR,2),'s')
+subprocess.run(a+['-filter_complex',fc,'-map','[v]','-map','6:a','-c:v','libx264','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-color_range','tv','-crf','20','-maxrate','24M','-bufsize','48M','-preset','medium','-c:a','aac','-b:a','192k','-movflags','+faststart','-shortest',O],check=True); print('ok',O,round(DUR,2),'s')
