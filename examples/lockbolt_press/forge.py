@@ -295,6 +295,7 @@ SEG=160; NP=150; NB=36
 shz=np.linspace(-LS,0,NB,endpoint=False); shr=np.full(NB,R0); shr[0]=0; shz[1]=-LS; shr[1]=R0-.0012; shz[2]=-LS+.0012
 r0,z0=outline(1.); REST=(np.r_[shr,r0],np.r_[shz,z0]); th=np.arange(SEG)*2*pi/SEG; CT,ST=np.cos(th),np.sin(th)
 WOB=np.array([mnoise.noise((math.cos(a)*1.4,math.sin(a)*1.4,3)) for a in th])
+RUNS=np.array([.45*math.sin(2*a+.6)+.38*math.sin(5*a+1.9)+.14*math.sin(9*a+.4) for a in th])   # broad, rounded oil runs
 FING=np.array([mnoise.noise((math.cos(a)*3.2,math.sin(a)*3.2,8))+.18*mnoise.noise((math.cos(a)*7,math.sin(a)*7,2)) for a in th])
 def glow(m,K):
     """temperature [K] -> colour of incandescent steel as a camera records it"""
@@ -316,7 +317,7 @@ def oil_mat():
     m=N('Oil'); m.set(Base_Color=(.92,.80,.55,1),Roughness=.03,IOR=1.47,Transmission_Weight=1.); return m.m
 def cold_mat():
     """grey zinc-phosphate coat that burnishes to bright steel where the metal has flowed, under a film of forming oil"""
-    m=N('ColdSteel'); at=lambda n:m.n('Attribute',attribute_name=n); rest=at('rest').outputs['Vector']; burn=at('burn').outputs['Fac']; wet=at('wet').outputs['Fac']
+    m=N('ColdSteel'); at=lambda n:m.n('Attribute',attribute_name=n); rest=at('rest').outputs['Vector']; burn=at('burn').outputs['Fac']; wet=m.ramp(at('wet').outputs['Fac'],[(0.,0.),(1.,1.)])   # signed distance to the oil front, clamped here so the edge stays smooth between mesh rows
     n1=m.noise(420,8,rest,.68); n2=m.noise(1500,5,rest); n3=m.noise(90,5,rest); st=m.noise(240,6,rest,.6,(1,1,.10))
     b=m.math('ADD',m.math('MULTIPLY',burn,1.55),m.math('MULTIPLY',m.math('SUBTRACT',m.math('ADD',n1,st),1.),1.5)); b=m.ramp(b,[(.30,0.),(.85,1.)])
     ph=m.mix(m.ramp(n2,[(.35,0.),(.65,1.)]),(.150,.153,.162),(.270,.274,.284)); ph=m.mix(m.ramp(n3,[(.35,0.),(.75,.6)]),ph,(.115,.114,.117))
@@ -344,7 +345,7 @@ def set_billet(o,face,Thot,Tsh,chill=0.,crown=0.,front=-1.,shank=0.):
     if COLD:   # burnish: surface growth + die contact; sheared end is bright from the start; oil runs down as a ragged front
         cut=.62*np.clip((REST[1]-H0+.0012)/.0008,0,1)*(REST[0]<R0-.0006); b=np.where(Z>0,np.clip((R/R0-1)/.55,0,1)*.9+.25*w,shank); b=np.maximum(b,np.maximum(cut,np.where(REST[1]>.6*H0,w*.95,0)))
         me.attributes['burn'].data.foreach_set('value',np.repeat(b[:,None],SEG,1).ravel().astype('f'))
-        zz=co[...,2]-front-.010*FING; me.attributes['wet'].data.foreach_set('value',np.clip(zz/.0015,0,1).ravel().astype('f'))
+        run=min(1,max(0,(H0-front)/.05)); zz=co[...,2]-front-(.003+.0065*run)*RUNS; me.attributes['wet'].data.foreach_set('value',(zz/.0022).ravel().astype('f'))
     me.update()
 
 # ---------------------------------------------------------------- scale / sparks : ballistic with drag + bounce, drawn as tapered streaks
