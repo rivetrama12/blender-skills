@@ -490,7 +490,7 @@ def rig(f):
         # slide returns up from the previous stroke while robot swings a glowing blank in
         SL.location.z=DZ+lerp(.06,.30,ss(0,46,f)); u=ss(6,82,f)
         a=CO+Vector((0,0,.11)); b=DIE+Vector((0,0,.085)); ang0=math.atan2(a.y-RB.y,a.x-RB.x); ang1=math.atan2(b.y-RB.y,b.x-RB.x); r0_=(a-RB).xy.length; r1_=(b-RB).xy.length
-        an=lerp(ang0,ang1,ss(0,.62,u)); rr=lerp(r0_-.18*math.sin(pi*min(1,u*1.2)),r1_,ss(.45,1,u)) ; P=Vector((RB.x+rr*math.cos(an),RB.y+rr*math.sin(an),lerp(a.z,b.z,u)+.05*math.sin(pi*u))); BI.location=P
+        an=lerp(ang0,ang1,ss(0,.62,u)); rr=lerp(r0_-.38*math.sin(pi*min(1,u*1.2)),r1_,ss(.45,1,u)) ; P=Vector((RB.x+rr*math.cos(an),RB.y+rr*math.sin(an),lerp(a.z,b.z,u)+.05*math.sin(pi*u))); BI.location=P
         pose(RO,P+Vector((0,0,JAW)),0); v=ss(-10,LEN+30,f); look((1.55-.5*v,-3.15+.55*v,1.42),(-.12+.08*v,-.1,1.31),29,2.8,f,1.2,(0,0,1.1) if f>60 else tuple(Vector((P.x,P.y,P.z)).lerp(Vector((0,0,1.1)),ss(30,60,f))))
     elif SHOT==3:
         SL.location.z=DZ+.30; dz=lerp(.082,0,ss(2,34,f)); BI.location=DIE+Vector((0,0,dz)); out=ss(46,72,f); op=.011*ss(38,45,f)
