@@ -1,0 +1,58 @@
+"""Synthesise the factory sound (synced to the choreography in forge.py), then grade + cut + encode.
+usage: python finish.py FRAMES_DIR OUT.mp4   (needs numpy, scipy, ffmpeg)"""
+import numpy as np, subprocess, sys, os
+from scipy.signal import butter, sosfilt
+from scipy.io import wavfile
+SR=48000; FPS=24; LEN=[(1,72),(2,100),(3,78),(4,120),(5,84),(6,84)]
+st={};t=0
+for s,n in LEN: st[s]=t/FPS; t+=n
+DUR=t/FPS; T=np.arange(int(DUR*SR))/SR; g=np.random.default_rng(1); out=np.zeros((len(T),2))
+def bp(x,lo,hi,o=2): return sosfilt(butter(o,[lo,min(hi,SR/2.1)],'band',fs=SR,output='sos'),x)
+def noise(d): return g.normal(size=int(d*SR))
+def at(shot,frame): return st[shot]+frame/FPS
+def put(x,t0,vol=1.,pan=0.):
+    i=int(t0*SR); x=x[:max(0,len(out)-i)]; out[i:i+len(x),0]+=x*vol*min(1,1-pan); out[i:i+len(x),1]+=x*vol*min(1,1+pan)
+def env(n,a,d): t=np.arange(n)/SR; return np.minimum(1,t/a)*np.exp(-t/d)
+def fade(x,a=.05,b=.1): n=len(x); a=int(a*SR); b=int(b*SR); x=x.copy(); x[:a]*=np.linspace(0,1,a); x[n-b:]*=np.linspace(1,0,b); return x
+def norm(x): return x/np.abs(x).max()
+def clang(f,d,parts=9,seed=0):
+    r=np.random.default_rng(seed); t=np.arange(int(d*3*SR))/SR; return norm(sum(np.sin(2*np.pi*f*q*t+r.uniform(0,6))*np.exp(-t/(d/(1+.5*k)))/(1+.4*k) for k,q in enumerate(np.sort(r.uniform(1,7.5,parts)))))
+# room tone + hydraulic pump, brighter in the wide shot, quieter over the finished parts
+room=norm(bp(noise(DUR),40,420))*.10; pump=sum(a*np.sin(2*np.pi*f*T+.6*np.sin(2*np.pi*.23*T)) for f,a in((49.5,.5),(99,.35),(148.5,.18),(297,.12),(445.5,.07),(891,.025)))*(1+.12*bp(noise(DUR),2,14))
+lev=np.interp(T,[0,at(1,70),at(2,4),at(3,0),at(4,28),at(4,60),at(4,95),at(5,30),at(6,0),at(6,20),DUR],[.45,.5,.9,.7,.8,1.35,1.3,.75,.7,.35,.3]); put((room+pump*.055)*lev,0)
+put(norm(bp(noise(DUR),200,2500))*.018,0,1,.3); put(norm(bp(noise(DUR),200,2500))*.018,0,1,-.3)
+for t0,f,p in((3.6,420,-.7),(6.1,310,.8),(9.3,520,-.8),(19.6,380,.7),(21.2,300,-.6)): put(clang(f,.35,7,int(f)),t0,.022,p)   # distant work
+# 1 induction whine rising with heat
+n=int(3.05*SR); t=np.arange(n)/SR; f=np.interp(t,[0,3],[2050,2320]); w=np.sin(2*np.pi*np.cumsum(f)/SR)*(1+.35*np.sin(2*np.pi*100*t)); put(fade(w+.35*np.sin(2*np.pi*100*t)*2,.4,.12),0,.03); put(fade(norm(bp(noise(3),2500,7000)),.5,.2),0,.012)
+# 2 press opening + robot servo
+x=noise(1.95); put(fade(norm(bp(x,300,2600))*np.hanning(len(x)),.02,.1),at(2,0),.13); 
+n=int(3.1*SR); t=np.arange(n)/SR; sp=np.sin(np.pi*np.clip(t/3.1,0,1))**.7; put(np.sin(2*np.pi*np.cumsum(240+520*sp)/SR+1.2*np.sin(2*np.pi*np.cumsum(90+160*sp)/SR))*sp,at(2,6),.035,-.35)
+# 3 billet seats, gripper opens, servo leaves
+put(clang(900,.09,8,3),at(3,33),.20); put(norm(noise(.05))*env(int(.05*SR),.001,.01),at(3,33),.10); put(norm(bp(noise(.3),2500,11000))*env(int(.3*SR),.004,.07),at(3,38),.13); put(clang(1900,.03,6,5),at(3,44),.08)
+n=int(1.1*SR); t=np.arange(n)/SR; sp=np.sin(np.pi*t/1.1); put(np.sin(2*np.pi*np.cumsum(260+480*sp)/SR)*sp,at(3,46),.03,-.4)
+# 4 approach hiss, impact, upsetting groan, die-fill thump
+n=int(1.25*SR); put(norm(bp(noise(1.25),500,4200))*np.linspace(.1,1,n)**2,at(4,0),.12)
+ti=at(4,30); t=np.arange(int(1.2*SR))/SR; put(np.sin(2*np.pi*(46*t+16*(1-np.exp(-t*18))/3))*np.exp(-t/.28),ti,.65); put(clang(210,.5,12,8),ti,.30); put(norm(bp(noise(.2),800,9000))*env(int(.2*SR),.001,.035),ti,.35)
+n=int(2.75*SR); t=np.arange(n)/SR; put(fade(norm(bp(noise(2.75),60,300))*(.5+.5*t/2.75)+.5*np.sin(2*np.pi*np.cumsum(58+22*t/2.75)/SR)+.18*np.sin(2*np.pi*np.cumsum(620+240*t/2.75+18*np.sin(2*np.pi*5*t))/SR)*(t/2.75)**2,.1,.25),ti+.05,.20)
+crk=np.zeros(int(3.2*SR)); 
+for _ in range(260): i=int(min(.999,g.beta(1,2.2))*(len(crk)-900)); crk[i:i+700]+=g.normal(size=700)*np.exp(-np.arange(700)/g.uniform(30,160))*g.uniform(.2,1)
+put(norm(bp(crk,1800,14000)),ti,.16); put(norm(bp(noise(3.6),3000,12000))*env(int(3.6*SR),.15,1.4),ti,.09)                     # crackle + lube sizzle
+tc=at(4,92); t=np.arange(int(.9*SR))/SR; put(np.sin(2*np.pi*41*t)*np.exp(-t/.2),tc,.5); put(clang(160,.3,10,9),tc,.13)
+# 5 decompression, return stroke, ejector
+put(norm(bp(noise(1.),1500,12000))*env(SR,.005,.24),at(5,0),.30); x=noise(2.2); put(norm(bp(x,300,2400))*np.hanning(len(x)),at(5,2),.13); put(clang(520,.12,8,12),at(5,33),.13); put(norm(bp(noise(.9),200,1500))*np.hanning(int(.9*SR)),at(5,34),.08); put(norm(bp(noise(3.2),4000,12000))*env(int(3.2*SR),.05,1.2),at(5,4),.035)
+# 6 finished parts : light pin-on-steel ring
+put(clang(2350,.35,8,21),at(6,3),.10,.2); put(clang(2900,.25,8,22),at(6,8),.05,.3)
+for d,a in((.031,.18),(.047,.14),(.083,.10),(.131,.07),(.19,.045)):      # hall reflections
+    k=int(d*SR); out[k:]+=out[:-k][:,::-1]*a
+out=np.tanh(out*1.25)*.86; out[:int(.25*SR)]*=np.linspace(0,1,int(.25*SR))[:,None]; k=int(.8*SR); out[-k:]*=np.linspace(1,0,k)[:,None]
+F,O=sys.argv[1:3]; os.makedirs(F,exist_ok=True); wavfile.write(f'{F}/audio.wav',SR,(out*32767).astype('i2'))
+if '--audio' in sys.argv: sys.exit()
+a=['ffmpeg','-v','error','-y']; 
+for s,_ in LEN: a+=['-framerate','24','-i',f'{F}/s{s}/%04d.png']
+a+=['-i',f'{F}/audio.wav']; hot='1.14' ; fc=''
+for i,(s,_) in enumerate(LEN):    # scale to 1080p, light temporal clean-up, bloom (halation) on the hot metal, contrast, vignette, grain
+    b={1:.30,2:.12,3:.30,4:.34,5:.30,6:.08}[s]; sat={6:.9,2:1.02}.get(s,1.18)
+    fc+=(f'[{i}]scale=1920:1080:flags=lanczos,setsar=1,hqdn3d=1.2:1.2:2.5:2.5,unsharp=5:5:0.55,format=gbrp,split[a{i}][h{i}];[h{i}]curves=all=\'0/0 0.55/0 0.85/0.6 1/1\',scale=480:270,gblur=sigma=11,scale=1920:1080,format=gbrp[g{i}];'
+         f'[a{i}][g{i}]blend=all_mode=screen:all_opacity={b},eq=contrast=1.06:saturation={sat},vignette=PI/5.2,noise=alls=5:allf=t,format=yuv420p[v{i}];')
+fc+=''.join(f'[v{i}]' for i in range(6))+f'concat=n=6:v=1:a=0,fade=in:0:8,fade=out:st={DUR-.7}:d=0.7[v]'
+subprocess.run(a+['-filter_complex',fc,'-map','[v]','-map','6:a','-c:v','libx264','-crf','17','-preset','medium','-c:a','aac','-b:a','192k','-movflags','+faststart','-shortest',O],check=True); print('ok',O,round(DUR,2),'s')
