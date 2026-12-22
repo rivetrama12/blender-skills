@@ -73,7 +73,7 @@ if CLR: a+=['-framerate','24','-i',f'{F}/s6lab/%04d.png']
 fc=''
 for i,(s,_) in enumerate(LEN):    # scale to 1080p, light temporal clean-up, bloom (halation) on the hot metal, contrast, vignette, grain
     if s==7:      # clean diagram look: no bloom or vignette, labels added after scaling so they stay sharp
-        fc+=(f'[{NS+1}]format=yuva444p,setsar=1[lab];[{i}]scale=1920:1080:flags=lanczos:out_color_matrix=bt709:out_range=tv,format=yuv444p,setsar=1,hqdn3d=1:1:2:2,unsharp=5:5:0.4[c{i}];[c{i}][lab]overlay=format=yuv444:shortest=1,fade=in:0:8,fade=out:640:8,format=yuv420p[v{i}];'); continue
+        fc+=(f'[{NS+1}]format=yuva444p,setsar=1[lab];[{i}]scale=1920:1080:flags=lanczos:out_color_matrix=bt709:out_range=tv,format=yuv444p,setsar=1,hqdn3d=1:1:2:2,unsharp=5:5:0.4[c{i}];[c{i}][lab]overlay=format=yuv444:shortest=1,fade=in:0:8,fade=out:{dict(LEN)[7]-8}:8,format=yuv420p[v{i}];'); continue
     b={1:.30,2:.12,3:.30,4:.34,5:.30,6:.08}[s]*(.35 if COLD and s!=6 else 1); sat={6:.9,2:1.02}.get(s,1.0 if COLD else 1.06)
     fc+=(f'[{i}]scale=1920:1080:flags=lanczos:out_color_matrix=bt709,format=yuv444p10le,setsar=1,hqdn3d=1.2:1.2:1.2:1.2,unsharp=5:5:0.55,scale=in_color_matrix=bt709,format=gbrp,split[a{i}][h{i}];[h{i}]curves=all=\'0/0 0.55/0 0.85/0.6 1/1\',scale=480:270,gblur=sigma=11,scale=1920:1080,format=gbrp[g{i}];'
          f'[a{i}][g{i}]blend=all_mode=screen:all_opacity={b},scale=out_color_matrix=bt709:out_range=tv,format=yuv444p,eq=contrast=1.03:brightness=0.01:saturation={sat},vignette=PI/6,noise=alls=3:allf=t,format=yuv420p[{"n" if CLR and s==6 else "v"}{i}];')
