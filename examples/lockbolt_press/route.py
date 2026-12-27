@@ -230,7 +230,7 @@ if NAME=='cutsec':
         return d,fe
     def keyf(i): return tuple(round(x,7) for x in(*st(i),kz(i)))+(() if i<70 or i>216 else (i,))
     def points(i,s):
-        d=max(0,s[0]); x0=s[1]-BL_; Z_=lambda x,z:(x,z); return dict(bar=((-.045 if CO_ else x0+.055),.004-(0 if CO_ else d)),knife=(.010 if CO_ else .013,kz(i)+R+.022),quill=(-.030,.030),pad=(.010 if CO_ else .012,(-.030 if CO_ else -.026)-d),stop=(BL_+.018,.004),edge=(CL_,kz(i)+R),edge2=(0,-R),zone=(.0004,-d/2),face=(.0006,R*.3-d*.5),eL=(0,-R-d),eR=(BL_,-R-d),tL=(BL_*.62,R-d),bL=(BL_*.62,-R-d),burn=(0,R-.002)),dict(sink=round(1e3*min(d,DF),2),brk=int(i>165))
+        d=max(0,s[0]); x0=s[1]-BL_; Z_=lambda x,z:(x,z); return dict(bar=((-.045 if CO_ else x0+.055),.004-(0 if CO_ else d)),knife=(.010 if CO_ else .013,kz(i)+R+.022),quill=(-.030,.030),pad=(.010 if CO_ else .012,(-.030 if CO_ else -.026)-d),stop=(BL_+.018,.004),edge=(CL_,kz(i)+R),edge2=(0,-R),zone=(.0004,-d/2),face=((.0016,.004-d) if CO_ else (.0006,R*.3-d*.5)),eL=(0,-R-d),eR=(BL_,-R-d),tL=(BL_*.62,R-d),bL=(BL_*.62,-R-d),burn=(0,R-.002)),dict(sink=round(1e3*min(d,DF),2),brk=int(i>165))
 elif NAME=='annsec':
     STG=[0,104,188,NF]; X0,X1=-.72,.74; TP=[(X0-.02,293.),(X0+.10,430.),(-.36,850.),(-.24,962.),(.20,973.),(.30,935.),(.52,640.),(X1,360.)]; KA=ptemp(0,TP)
     pin_=glowmat('PinT',(.20,.20,.207),KA,.45,.5,.38); M['pinT']=pin_; M['muf']=glowmat('Muffle',(.10,.095,.09),KA,.8,0.,.16,.2); M['insC']=mat('InsCut',(.17,.115,.06),.8,0.,True); M['jackC']=mat('JackCut',(.02,.075,.19),.42,.25,True); M['coolw']=mat('Water',(.02,.22,.42),.2,0.); M['elem']=plain('Elem',(.1,.03,.01),.5,0.,2.6,(1.,.17,.02)); M['shell']=mat('Shell',(.06,.065,.072),.5,.4,True)
