@@ -1,14 +1,17 @@
 """Full route of the 7/8 in brazier-head lockbolt pin: blank cutting -> cold heading -> annealing -> groove rolling. New shots only;
 route_finish.py joins them with frames of the cold-heading (forge.py) and groove-rolling (roll.py) films.
-usage: python route.py --assets DIR --out DIR --shot cut|cutsec|headsec|furnace|annsec|table [--frames a-b] [--stills 1,2] [--res W] [--spp N] [--threads N] [--meta]
+usage: python route.py --assets DIR --out DIR --shot cut|cutsec|headsec|furnace|annsec|table [--frames a-b] [--stills 1,2] [--res W] [--spp N] [--threads N] [--meta] [--collar]
 cutsec, headsec, annsec are labelled sectional views; --meta writes DIR/<shot>.json for route_labels.py. Metal flow is kinematic, not FEM.
+--collar: the same route shots for the 7/8 in flanged collar (cut, cutsec, furnace, annsec, table; slug 31.5 mm, shapes from collar_geo.py / cnc.py).
 Bar 21.5 mm (= roll blank), blank length from constant volume with roll_geo.py. Needs bpy==5.3.1, numpy. Units: metres."""
 import sys, os, json, argparse, time, shutil
 import numpy as np
 HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,HERE); import roll_geo as G
-ap=argparse.ArgumentParser(); [ap.add_argument('--'+k,default=v) for k,v in(('assets','.'),('out','out'),('shot','cut'),('frames',''),('stills',''))]; [ap.add_argument('--'+k,type=int,default=v) for k,v in(('res',1280),('spp',8),('threads',0))]; ap.add_argument('--meta',action='store_true'); B_=ap.parse_args()
+ap=argparse.ArgumentParser(); [ap.add_argument('--'+k,default=v) for k,v in(('assets','.'),('out','out'),('shot','cut'),('frames',''),('stills',''))]; [ap.add_argument('--'+k,type=int,default=v) for k,v in(('res',1280),('spp',8),('threads',0))]; ap.add_argument('--meta',action='store_true'); ap.add_argument('--collar',action='store_true'); B_=ap.parse_args()
 NAME=B_.shot; NF=dict(cut=120,cutsec=264,headsec=368,furnace=110,annsec=300,table=150)[NAME]; B_.out=os.path.abspath(B_.out)
 _p=G.head(); _s=np.linspace(G.SA,G.SE,3000); VOL=np.trapezoid(np.pi*_p[:,0]**2,_p[:,1])+np.pi*G.RS**2*(G.SA-.0116)+np.pi*np.trapezoid((G.R0-G.tailcut(_s))**2,_s); BL_=VOL/(np.pi*G.R0**2)      # blank length for equal volume
+CO_=B_.collar; RBAR=G.R0
+if CO_: import collar_geo as CG; RBAR=.01575; VOL=CG.VOL; BL_=VOL/(np.pi*RBAR**2)
 FR=[int(x) for x in B_.stills.split(',')] if B_.stills else range(NF) if not B_.frames else range(int(B_.frames.split('-')[0]),int(B_.frames.split('-')[1])+1)
 def loop(setup,key=None):
     os.makedirs(f'{B_.out}/{NAME}',exist_ok=True); done={}
@@ -41,7 +44,7 @@ SEC=NAME.endswith('sec'); cd=bpy.data.cameras.new('cam'); cam=bpy.data.objects.n
 def look(p,t,lens,fst,f,shake=1.,focus=None):
     p,t=Vector(p),Vector(t); k=shake*(p-t).length*.0016; q=f*.045; nz=lambda a,b:mnoise.noise((a,b,0)); j=Vector((nz(q,1),nz(q,5),nz(q,9)))*k; j2=Vector((nz(q*4,2),0,nz(q*4,7)))*k*.25
     cam.location=p+j; cam.rotation_euler=(t+j*.4+j2-cam.location).to_track_quat('-Z','Y').to_euler(); cd.lens=lens; cd.dof.aperture_fstop=fst; tgt.location=Vector(focus) if focus else t
-M['bar']=steel('BarSteel',(.43,.425,.41),(.22,.36),.10,scale=14,stretch=(1,1,.05),bump=.04,oil=.15); M['cutf']=steel('CutFace',(.50,.49,.47),(.34,.48),.0,scale=30,bump=.10); RB_=G.R0; M['plate']=steel('Plate',(.27,.272,.28),(.30,.44),.10,scale=5,bump=.03,oil=.1)
+M['bar']=steel('BarSteel',(.43,.425,.41),(.22,.36),.10,scale=14,stretch=(1,1,.05),bump=.04,oil=.15); M['cutf']=steel('CutFace',(.50,.49,.47),(.34,.48),.0,scale=30,bump=.10); RB_=RBAR; M['plate']=steel('Plate',(.27,.272,.28),(.30,.44),.10,scale=5,bump=.03,oil=.1)
 def rod(name,L,parent=None):      # sheared bar piece: local z = 0..L, flat ends in their own colour
     o=lathe(name,[(0,0),(RB_,0),(RB_,L),(0,L)],'bar',seg=96,parent=parent,smooth=30); o.data.materials.append(M['cutf']); o.data.polygons.foreach_set('material_index',[int(abs(p.normal.z)>.9) for p in o.data.polygons]); return o
 def prism(name,poly,x0,x1,mat,loc=(0,0,0),parent=None):
@@ -49,6 +52,12 @@ def prism(name,poly,x0,x1,mat,loc=(0,0,0),parent=None):
     n=len(poly); v=[(x,y,z) for x in(x0,x1) for y,z in poly]; t=tessellate_polygon([[Vector((y,z,0)) for y,z in poly]]); f=[tuple(q) for q in t]+[tuple(i+n for i in q[::-1]) for q in t]+[(i,(i+1)%n,n+(i+1)%n,n+i) for i in range(n)]
     me=bpy.data.meshes.new(name); me.from_pydata(v,[],f); b=bmesh.new(); b.from_mesh(me); bmesh.ops.recalc_face_normals(b,faces=b.faces); b.to_mesh(me); b.free(); return add(name,me,mat,loc,parent=parent,smooth=35)
 AXX=(0,pi/2,0)      # local z -> world +x
+if CO_:      # collar parts: machined collar and sawn halves from cnc.py, in their own namespace because G means collar_geo there
+    CN=dict(globals()); CN['G']=CG; _c=open(f'{HERE}/cnc.py').read(); CN.update(ZB=CG.ZB,TF=CG.TF,RA=CG.RA,RBO=CG.RB,WEB=CG.WEB,MM=1e-3); _l=lambda k: next(l for l in _c.split('\n') if l.startswith(k))
+    exec(_l('RD=')+'\n'+_l("M['sawn']"),CN); M['bored']=steel('Bored',(.74,.73,.71),(.24,.28),0,scale=60,stretch=(.02,.02,1),bump=.003,oil=.2); exec(_c[_c.index('_o=G.outline(G.SEND)'):_c.index('# ------------------------------------------------ tools')],CN)
+    dd=lambda L: [q for i,q in enumerate(L) if i==0 or abs(q[0]-L[i-1][0])+abs(q[1]-L[i-1][1])>2e-6]; PRE=dd([(float(a),float(b)) for a,b in zip(*CG.outline(CG.SEND))]); RFB,CHB=CN['RF_'],CN['CH']; _S=[(float(a),float(b)) for a,b in zip(*CN['SKIN'])]      # preform and machined section outlines (r,z)
+    FINP=[(RFB,-CG.ZB)]+[q for q in _S if (q[0]>RFB+.0004 or q[1]>-.02) and q[0]>RFB+CHB]+[(RFB+CHB,CG.TF),(RFB,CG.TF-CHB)]; FINP=dd(FINP)
+CX,CW=(.0185,.044) if CO_ else (.088,.182); KNX=.0165 if CO_ else .022
 def glowmat(name,base,K,rough=.5,metal=.3,gain=1.,bumpy=0.):
     """K(m) returns the temperature socket [K]; adds incandescence to a plain surface"""
     m=N(name); m.set(Base_Color=(*base,1),Roughness=rough,Metallic=metal); k=K(m); m.l(glow(m,k),m.b.inputs['Emission Color']); m.l(m.math('MULTIPLY',m.math('POWER',m.math('DIVIDE',k,973.),9),gain),m.b.inputs['Emission Strength'])
@@ -70,25 +79,25 @@ if NAME=='cut':
     box('ped',(.092,.17,.21),(-.053,0,.838),'mac',.006); box('qh',(.085,.17,.15),(-.0525,0,Z),'tool',.004); lathe('quill',[(RB_+.0004,-.011),(RB_+.0004,-.0006),(RB_+.001,0),(.031,0),(.032,-.001),(.032,-.011)],'die',(0,0,Z),96,rot=AXX)
     for y in(-1,1):
         for z in(-1,1): cap_screw((-.010,y*.060,Z+z*.052),.007,None,(0,pi/2,0))
-    RAM=empty('RAM',(0,0,Z)); n_=28; rn=RB_+.0003; kp=[(-.036,.075),(-.036,.002),(-.034,0),(-rn,0)]+[(-rn*math.cos(pi*k/n_),rn*math.sin(pi*k/n_)) for k in range(1,n_)]+[(rn,0),(.034,0),(.036,.002),(.036,.075)]; prism('knife',kp,.0009,.022,'blade',parent=RAM)
-    box('kh',(.058,.10,.13),(.030,0,.138),'tool',.004,RAM); box('kh2',(.012,.082,.05),(.0275,0,.050),'tool',.002,RAM); cyl('rod',.034,.34,(.03,0,.36),'chrome',.002,64,RAM)
-    for y in(-.024,.024): cap_screw((.0335,y,.050),.0055,RAM,(0,pi/2,0)); cap_screw((.059,y*1.3,.12),.0065,RAM,(0,pi/2,0)); cap_screw((.059,y*1.3,.165),.0065,RAM,(0,pi/2,0))
+    RAM=empty('RAM',(0,0,Z)); n_=28; rn=RB_+.0003; kp=[(-.036,.075),(-.036,.002),(-.034,0),(-rn,0)]+[(-rn*math.cos(pi*k/n_),rn*math.sin(pi*k/n_)) for k in range(1,n_)]+[(rn,0),(.034,0),(.036,.002),(.036,.075)]; prism('knife',kp,.0009,KNX,'blade',parent=RAM)
+    box('kh',(.058,.10,.13),(.030,0,.138),'tool',.004,RAM); box('kh2',(.012,.082,.024 if CO_ else .05),(KNX+.0055,0,.061 if CO_ else .050),'tool',.002,RAM); cyl('rod',.034,.34,(.03,0,.36),'chrome',.002,64,RAM)
+    for y in(-.024,.024): cap_screw((KNX+.0115,y,.061 if CO_ else .050),.0055,RAM,(0,pi/2,0)); cap_screw((.059,y*1.3,.12),.0065,RAM,(0,pi/2,0)); cap_screw((.059,y*1.3,.165),.0065,RAM,(0,pi/2,0))
     # length stop, chute, shelf
     cyl('stop',.009,.085,(BL_+.0435,0,Z),'arb',.001,48,None,AXX); hexb('stopn',.014,.012,(BL_+.052,0,Z),'bolt',None,AXX); box('stopb',(.026,.30,.055),(BL_+.074,.13,Z),'mac',.005); box('stopa',(.12,.05,.055),(BL_+.022,.275,Z),'mac',.005)
-    ch=empty('CH',(.088,-.105,.880)); ch.rotation_euler=(TT,0,0); box('chute',(.182,.34,.004),(0,0,-.002),'plate',.001,ch)
-    for x in(-.0925,.0925): box('lip',(.003,.34,.024),(x,0,.008),'mach',.001,ch)
-    YE=-.105-.17*math.cos(TT); ZE=.880-.17*math.sin(TT); box('shelf',(.200,.185,.006),(.088,YE-.0915,ZE-.003),'plate',.001); box('shl',(.200,.006,.030),(.088,YE-.186,ZE+.010),'mach',.002)
-    for x in(.0,.176): box('shs',(.012,.02,ZE-.74),(x,YE-.12,(ZE+.735)/2-.003),'arb',.002); box('shs',(.012,.02,.86-.74),(x,-.055,.80),'arb',.002)
+    ch=empty('CH',(CX,-.105,.880)); ch.rotation_euler=(TT,0,0); box('chute',(CW,.34,.004),(0,0,-.002),'plate',.001,ch)
+    for x in(-CW/2-.0015,CW/2+.0015): box('lip',(.003,.34,.024),(x,0,.008),'mach',.001,ch)
+    YE=-.105-.17*math.cos(TT); ZE=.880-.17*math.sin(TT); box('shelf',(CW+.018,.185,.006),(CX,YE-.0915,ZE-.003),'plate',.001); box('shl',(CW+.018,.006,.030),(CX,YE-.186,ZE+.010),'mach',.002)
+    for x in(CX-CW/2+.003,CX+CW/2-.003): box('shs',(.012,.02,ZE-.74),(x,YE-.12,(ZE+.735)/2-.003),'arb',.002); box('shs',(.012,.02,.86-.74),(x,-.055,.80),'arb',.002)
     # feed and straightening rolls
-    box('fp',(.36,.03,.28),(-.34,.075,Z),'mac',.008); box('fpb',(.36,.12,.15),(-.34,.10,.81),'mac',.008); FRL=[]
+    box('fp',(.36,.03,.28),(-.34,.075,Z),'mac',.008); box('fpb',(.36,.12,.15),(-.34,.10,.81),'mac',.008); FRL=[]; KW=1.45 if CO_ else 1.
     for x in(-.20,-.32,-.44):
         for sz in(-1,1):
-            e=empty('fr',(x,0,Z+sz*(.040+RB_-.004))); r=lathe('froll',[(.012,-.019),(.042,-.019),(.044,-.017),(.044,-.0125),(.0385,-.006),(.0375,0),(.0385,.006),(.044,.0125),(.044,.017),(.042,.019),(.012,.019)],'arb',seg=96,parent=e,rot=(pi/2,0,0)); cyl('fs',.012,.11,(0,.025,0),'bolt',.001,32,e,(pi/2,0,0)); hexb('fn',.015,.010,(0,-.024,0),'bolt',e,(pi/2,0,0)); FRL.append((e,sz))
-            for k in range(4): a=2*pi*k/4; cyl('fh',.0045,.002,(.027*math.cos(a),-.0185,.027*math.sin(a)),'black',.0002,20,e,(pi/2,0,0))
+            e=empty('fr',(x,0,Z+sz*(.040+RB_-.004))); r=lathe('froll',[(a_,b_*KW) for a_,b_ in [(.012,-.019),(.042,-.019),(.044,-.017),(.044,-.0125),(.0385,-.006),(.0375,0),(.0385,.006),(.044,.0125),(.044,.017),(.042,.019),(.012,.019)]],'arb',seg=96,parent=e,rot=(pi/2,0,0)); cyl('fs',.012,.11,(0,.025,0),'bolt',.001,32,e,(pi/2,0,0)); hexb('fn',.015,.010,(0,-.019*KW-.005,0),'bolt',e,(pi/2,0,0)); FRL.append((e,sz))
+            for k in range(4): a=2*pi*k/4; cyl('fh',.0045,.002,(.027*math.cos(a),-.019*KW+.0005,.027*math.sin(a)),'black',.0002,20,e,(pi/2,0,0))
     for k in range(3): cyl('bk',.022,.05,(-1.0-.45*k,0,Z-.022-RB_),'arb',.003,32,None,(pi/2,0,0)); box('bks',(.05,.05,.90),(-1.0-.45*k,.0,.47),'mac',.005)
     # material: pieces that will be cut + the rest of the bar, all moving with one feed
     PCS=[rod('piece%d'%k,BL_) for k in range(2)]; BAR=rod('BAR',2.6); [setattr(o,'rotation_euler',AXX) for o in PCS+[BAR]]; P_=60; F0=5
-    REST=[inst('cutp',PCS[0].data,(.088-BL_/2+rng.uniform(-.004,.004),YE-.1825+RB_+.0002+k*2*RB_*1.004,ZE+RB_),AXX) for k in range(3)]; [(setattr(o,'rotation_mode','ZYX'),setattr(o,'rotation_euler',(rng.uniform(0,6),pi/2,0))) for o in REST]
+    REST=[inst('cutp',PCS[0].data,((.0008 if CO_ else .088-BL_/2)+rng.uniform(-.0015 if CO_ else -.004,.004),YE-.1825+RB_+.0002+k*2*RB_*1.004,ZE+RB_),AXX) for k in range(3)]; [(setattr(o,'rotation_mode','ZYX'),setattr(o,'rotation_euler',(rng.uniform(0,6),pi/2,0))) for o in REST]
     MOV+=PCS+[BAR,RAM]+[e for e,_ in FRL]
     def feed(f): g=(f+F0)/P_; c=math.floor(g); return BL_*(c+ss(0,20/P_,g-c))
     def knife(f): h=(f+F0)%P_; return .021 if h<23 else lerp(.021,0,((h-23)/3)**1.4) if h<26 else lerp(0,-.030,(h-26)/4) if h<30 else -.030 if h<33 else lerp(-.030,.021,ss(33,46,h))
@@ -107,12 +116,14 @@ if NAME=='cut':
         RAM.location.z=Z+knife(f); BAR.location=(feed(f)-2*BL_-2.6,0,Z)
         for n,o in enumerate(PCS): x,y,z,a=piece(n,f); o.location=(x,y,z); o.rotation_mode='ZYX'; o.rotation_euler=(a,pi/2,0)
         for e,sz in FRL: e.rotation_euler=(0,sz*feed(f)/.0385,0)
-        u=ss(-20,NF+20,f); look((.47-.10*u,-.95+.08*u,1.38-.03*u),(.058,-.085,.925),37,4.,f,1,(.05,-.02,.985))
+        u=ss(-20,NF+20,f)
+        if CO_: look((.30-.08*u,-.66+.06*u,1.25-.02*u),(-.008,-.055,.914),42,4.,f,1,(.02,-.03,.965)); return
+        look((.47-.10*u,-.95+.08*u,1.38-.03*u),(.058,-.085,.925),37,4.,f,1,(.05,-.02,.985))
     light('key',(-1.4,-2.2,3.3),(0,0,1.),1.4,95,(1,.95,.88),.5); light('k',(-.55,-.75,1.75),(0,0,1),.45,16,(1,.96,.90),.5); light('r',(.75,.30,1.65),(.05,0,1),.20,12,(.75,.87,1),.7); light('f',(.55,-.80,1.35),(.05,0,.95),.35,6,(1,.97,.93),.35)
 elif NAME=='furnace':
     WS=.26; world(); factory(); Z=1.0; EXPO=.62; W_=.25; HT=.125; D_=2.4; K=ptemp(1,[(-.05,420.),(.18,700.),(.55,930.),(1.0,973.),(2.4,985.)]); KP=ptemp(1,[(-.02,300.),(.12,480.),(.42,800.),(.75,935.),(1.2,973.)])
     M['wall']=glowmat('Refractory',(.42,.36,.30),K,.9,0.,1.05,.5)
-    old=M['cold'].copy(); old.name='PinHot'; m=N.__new__(N); m.m=old; m.t=old.node_tree; m.b=next(n for n in m.t.nodes if n.type=='BSDF_PRINCIPLED'); k=KP(m); m.l(glow(m,k),m.b.inputs['Emission Color']); m.l(m.math('MULTIPLY',m.math('POWER',m.math('DIVIDE',k,973.),9),1.15),m.b.inputs['Emission Strength']); M['pinhot']=old
+    old=M['cold'].copy(); old.name='PinHot'; hotk=1.15; m=N.__new__(N); m.m=old; m.t=old.node_tree; m.b=next(n for n in m.t.nodes if n.type=='BSDF_PRINCIPLED'); k=KP(m); m.l(glow(m,k),m.b.inputs['Emission Color']); m.l(m.math('MULTIPLY',m.math('POWER',m.math('DIVIDE',k,973.),9),1.15),m.b.inputs['Emission Strength']); M['pinhot']=old
     M['mesh']=glowmat('Belt',(.20,.18,.165),KP,.42,.9,.75)
     y1=D_; box('fl',(.34,D_,.62),(-W_-.17,y1/2,Z+.02),'mac',.02); box('fr',(.34,D_,.62),(W_+.17,y1/2,Z+.02),'mac',.02); box('ft',(2*W_+.02,D_,.30),(0,y1/2,Z+HT+.20),'mac',.0); box('fb',(2*W_+.02,D_,.26),(0,y1/2,Z-.20),'mac',.0); box('fbase',(1.18,D_,.62),(0,y1/2+.05,.36),'macd',.015); box('ffoot',(1.10,D_-.1,.08),(0,y1/2+.05,.04),'black',.006)
     # opening frame, lining, hood
@@ -139,26 +150,45 @@ elif NAME=='furnace':
     nx=34; dx=2*wv/nx      # one pitch: cross rod + flattened spiral; repeated by an array
     wire([(-wv,0,-.0030),(wv,0,-.0030)],.0013); wire([(-wv+i*dx/2,(-.0015 if i%2 else P_+.0015),-.0030+(.0017 if i%4<2 else -.0017)) for i in range(2*nx+1)],.00105)
     me=bpy.data.meshes.new('beltp'); me.from_pydata(V,[],Fc); bo=add('beltm',me,'mesh',(0,YF,0),parent=BELT,smooth=60); ar=bo.modifiers.new('a','ARRAY'); ar.use_relative_offset=False; ar.use_constant_offset=True; ar.constant_offset_displace=(0,P_,0); ar.count=nr+24
-    PH0=make_pin('PH0',None,wet=-1.); PH0.data.materials.clear(); PH0.data.materials.append(M['pinhot']); PH0.hide_render=True; tl=math.asin((.02025-.01075)/.1165); PINS_=empty('PINSB',(0,0,Z))
-    for r_ in range(44):
-        for c_ in range(3):
-            fl=(r_+c_)%2; o=inst('ph',PH0.data,parent=PINS_); mt=Matrix.Rotation(rng.normal(pi if fl else 0,.03),3,'Z')@Matrix.Rotation(pi/2+tl,3,'Y')@Matrix.Rotation(rng.uniform(0,6),3,'Z'); o.rotation_euler=mt.to_euler(); sg_=-1 if fl else 1; o.location=((c_-1)*.140-sg_*.052,YF+.02+r_*.060+rng.normal(0,.002),.02025*math.cos(tl)-.0002)
+    VB=.0028
+    if CO_:
+        PINS_=empty('PINSB',(0,0,Z)); o0=CN['finished']('FH'); ob=next(o for o in bpy.data.objects if o.name.startswith('FHb')); M['borehot']=glowmat('BoreHot',(.42,.41,.40),KP,.34,1.,1.15)
+        for o,mm_ in((o0,'pinhot'),(ob,'borehot')): o.data.materials.clear(); o.data.materials.append(M[mm_]); o.hide_render=True
+        for r_ in range(56):
+            for c_ in range(6):
+                l=((c_-2.5+(.25 if r_%2 else -.25))*.064+rng.normal(0,.0015),YF+.02+r_*.049+rng.normal(0,.0015),CG.TF-.0002); a=(pi,0,rng.uniform(0,6)); [inst('ch',o.data,l,a,PINS_) for o in(o0,ob)]
+    else:
+      PH0=make_pin('PH0',None,wet=-1.); PH0.data.materials.clear(); PH0.data.materials.append(M['pinhot']); PH0.hide_render=True; tl=math.asin((.02025-.01075)/.1165); PINS_=empty('PINSB',(0,0,Z))
+      for r_ in range(44):
+          for c_ in range(3):
+              fl=(r_+c_)%2; o=inst('ph',PH0.data,parent=PINS_); mt=Matrix.Rotation(rng.normal(pi if fl else 0,.03),3,'Z')@Matrix.Rotation(pi/2+tl,3,'Y')@Matrix.Rotation(rng.uniform(0,6),3,'Z'); o.rotation_euler=mt.to_euler(); sg_=-1 if fl else 1; o.location=((c_-1)*.140-sg_*.052,YF+.02+r_*.060+rng.normal(0,.002),.02025*math.cos(tl)-.0002)
     VB=.0028; MOV+=[BELT,PINS_]
-    def rig(f): PINS_.location.y=VB*f-.12; BELT.location.y=(VB*f)-.16; u=ss(-15,NF+15,f); look((.37-.10*u,-1.10+.20*u,Z+.46-.07*u),(.015,.02,Z+.045),34,4.5,f,1,(.0,-.03,Z+.02))
+    def rig(f):
+        PINS_.location.y=VB*f-.12; BELT.location.y=(VB*f)-.16; u=ss(-15,NF+15,f)
+        if CO_: look((.33-.09*u,-.95+.16*u,Z+.42-.06*u),(.055,-.03,Z+.035),34,4.5,f,1,(.0,-.10,Z+.02)); return
+        look((.37-.10*u,-1.10+.20*u,Z+.46-.07*u),(.015,.02,Z+.045),34,4.5,f,1,(.0,-.03,Z+.02))
     light('key',(-1.4,-2.2,3.3),(0,0,1.),1.4,80,(1,.95,.88),.5); light('in',(0,.55,Z+.10),(0,-.3,Z),.40,5.,(1.,.20,.03),.06); light('k',(-.8,-1.1,1.9),(0,-.2,1),.4,12,(1,.96,.90),.5); light('r',(.9,-.6,1.7),(0,-.2,1),.25,7,(.75,.87,1),.6)
 elif NAME=='table':
     WS=.40; world(); factory(); EXPO=.45; light('key',(-1.4,-2.2,3.3),(0,0,1.),1.4,95,(1,.95,.88),.5); light('t1',(TB.x-.7,TB.y+.55,1.55),TB,.25,12,(.8,.9,1),1.1); light('t2',(TB.x+.7,TB.y-.2,1.6),TB,.5,8,(1,.88,.72),.8)
     box('ttop',(1.0,.60,.03),(TB.x,TB.y,TB.z-.015),'plate',.004); [box('tleg',(.05,.05,.83),(TB.x+x,TB.y+y,.415),'dark',.004) for x in(-.45,.45) for y in(-.26,.26)]
     M['anne']=steel('Annealed',(.24,.235,.235),(.42,.56),.10,scale=12,bump=.06)
+    if CO_:
+        X_=[TB.x+dx for dx in(-.1125,-.0375,.0375,.1125)]; YT=TB.y-.135; CUT=rod('CUT',BL_); CUT.location=(X_[0],YT+.004,TB.z+.0002); HP=CN['halfpart']; HP('HPre',PRE,(X_[1],YT+.004,TB.z+CG.ZB+.0002),.10); HP('HFin',FINP,(X_[2],YT+.004,TB.z+CG.ZB+.0002),-.06)
+        for n_ in('HPre','HFin'): b=bmesh.new(); m_=bpy.data.objects[n_].data; b.from_mesh(m_); bmesh.ops.remove_doubles(b,verts=b.verts,dist=1e-7); b.to_mesh(m_); b.free()      # one vertex on the axis
+        FA=CN['finished']('FA'); fb=next(o for o in bpy.data.objects if o.name.startswith('FAb')); [(o.data.materials.clear(),o.data.materials.append(M['anne'])) for o in(FA,fb)]; t=math.asin((CG.RF-CG.RB)/CG.ZB); FA.rotation_euler=(pi/2-t,0,-.42); FA.location=(X_[3],YT-.004,TB.z+CG.RF)
+        for i in range(11):
+            for j in range(4): l=(TB.x-.30+i*.056+(j%2)*.028,TB.y+.010+j*.052,TB.z+CG.TF); a=(pi,0,rng.uniform(0,6)); [inst('fin',o.data,l,a) for o in(FA,fb)]
+        def rig(f): u=ss(-12,NF+12,f); look((TB.x-.030+.055*u,TB.y-.660+.02*u,TB.z+.270-.02*u),(TB.x,TB.y-.135,TB.z-.010),66,9.,f,.8,(TB.x,YT-.01,TB.z+.018))
     def lying(name,d,x,y,rz,mat=None):
         o=make_pin(name,d,wet=-1.); t=math.asin((.02025-(.01095 if d==0. else .01075))/.1165); m=Matrix.Rotation(rz,3,'Z')@Matrix.Rotation(pi/2+t,3,'Y')@Matrix.Rotation(.7,3,'Z'); o.rotation_euler=m.to_euler(); o.location=(x,y,TB.z+.02025*math.cos(t)+.0002)
         if mat: o.data.materials.clear(); o.data.materials.append(M[mat])
         return o
-    X0=TB.x-.075; Y=[TB.y-.055+dy for dy in(0,-.052,-.107,-.162)]; CUT=rod('CUT',BL_); CUT.rotation_euler=(Matrix.Rotation(.05,3,'Z')@Matrix.Rotation(pi/2,3,'Y')@Matrix.Rotation(.4,3,'Z')).to_euler(); CUT.location=(X0-.022,Y[0],TB.z+RB_+.0002); FO=lying('FO',None,X0,Y[1],.05); AN=lying('AN',None,X0,Y[2],.05,'anne'); FI=lying('FI',0.,X0,Y[3],.05)
-    for i in range(9):
-        for j in range(3): inst('fin',FI.data,(TB.x-.36+i*.052+(j%2)*.026,TB.y+.065+j*.050,TB.z+.0136),(0,0,rng.uniform(0,6)))
-    RS_=empty('RSET',(TB.x+.255,TB.y+.055,TB.z+.0002-G.GR[0])); [inst('rs_'+z,roll_mesh(0,z),parent=RS_) for z,_ in ZONES]; lathe('rcore',[(.0348,.0),(.0348,.105),(.0338,.106),(.027,.106),(.026,.105),(.026,0)],'arb',(RS_.location.x,RS_.location.y,TB.z+.0003),96)
-    def rig(f): u=ss(-12,NF+12,f); look((TB.x-.010+.045*u,TB.y-.640+.03*u,TB.z+.330-.03*u),(TB.x+.028+.004*u,TB.y-.128,TB.z+.000),58,9.,f,.8,(TB.x,TB.y-.13,TB.z+.018))
+    if not CO_:
+        X0=TB.x-.075; Y=[TB.y-.055+dy for dy in(0,-.052,-.107,-.162)]; CUT=rod('CUT',BL_); CUT.rotation_euler=(Matrix.Rotation(.05,3,'Z')@Matrix.Rotation(pi/2,3,'Y')@Matrix.Rotation(.4,3,'Z')).to_euler(); CUT.location=(X0-.022,Y[0],TB.z+RB_+.0002); FO=lying('FO',None,X0,Y[1],.05); AN=lying('AN',None,X0,Y[2],.05,'anne'); FI=lying('FI',0.,X0,Y[3],.05)
+        for i in range(9):
+            for j in range(3): inst('fin',FI.data,(TB.x-.36+i*.052+(j%2)*.026,TB.y+.065+j*.050,TB.z+.0136),(0,0,rng.uniform(0,6)))
+        RS_=empty('RSET',(TB.x+.255,TB.y+.055,TB.z+.0002-G.GR[0])); [inst('rs_'+z,roll_mesh(0,z),parent=RS_) for z,_ in ZONES]; lathe('rcore',[(.0348,.0),(.0348,.105),(.0338,.106),(.027,.106),(.026,.105),(.026,0)],'arb',(RS_.location.x,RS_.location.y,TB.z+.0003),96)
+        def rig(f): u=ss(-12,NF+12,f); look((TB.x-.010+.045*u,TB.y-.640+.03*u,TB.z+.330-.03*u),(TB.x+.028+.004*u,TB.y-.128,TB.z+.000),58,9.,f,.8,(TB.x,TB.y-.13,TB.z+.018))
 else:
     # ------------------------------------------------ shared by the two flat sections
     MF=dict(M); src=open(f'{HERE}/section.py').read(); cutx=lambda a,b: src.split(a)[1].split(b)[0]; exec(cutx('# ------------------------------------------------ materials\n','rb=.0159 if A.collar'),globals()); M={**MF,**M}; exec(cutx('# ------------------------------------------------ light, backdrop, camera\n','cd=bpy.data.cameras'),globals()); EXPO=.45
@@ -168,9 +198,9 @@ else:
     def cam_xz(x,z,w,az=.04,el=.10):      # frame width w at the picture plane
         cd.lens=85; d=w*85/36; T=Vector((x,0,z)); cam.location=T+Vector((d*math.sin(az)*math.cos(el),-d*math.cos(az)*math.cos(el),d*math.sin(el))); cam.rotation_euler=(T-cam.location).to_track_quat('-Z','Y').to_euler()
 if NAME=='cutsec':
-    CL_=.0009; R=RB_; DF=.0062; STG=[0,78,150,196,NF]; KN=empty('KN'); PD=empty('PD'); BARE=empty('BARE'); NZ_=61
+    CL_=.0009; R=RB_; DF=.0092 if CO_ else .0062; DN=.037 if CO_ else .026; STG=[0,78,150,196,NF]; KN=empty('KN'); PD=empty('PD'); BARE=empty('BARE'); NZ_=61
     slab('q1',-.060,0,R+.0002,.046,'holdC'); slab('q2',-.060,0,-.046,-R-.0002,'holdC'); slab('h1',-.075,-.0606,R+.004,.062,'plateC'); slab('h2',-.075,-.0606,-.062,-R-.004,'plateC'); slab('h3',-.060,-.002,.0466,.062,'plateC'); slab('h4',-.060,-.002,-.062,-.0466,'plateC')
-    slab('kn',CL_,.026,R,.060,'headC',KN); slab('kh',.0045,.060,.0606,.150,'ringC',KN); slab('pad',.002,.022,-.040,-R-.0001,'sleeveC',PD); slab('pad2',.006,.018,-.150,-.0406,'ringC',PD); slab('stop',BL_,BL_+.045,-.010,.010,'pin')
+    slab('kn',CL_,.0165 if CO_ else .026,R,.060,'headC',KN); slab('kh',.0045,.060,.0606,.150,'ringC',KN); slab('pad',.002,.0165 if CO_ else .022,-.040,-R-.0001,'sleeveC',PD); slab('pad2',.006,.0145 if CO_ else .018,-.150,-.0406,'ringC',PD); slab('stop',BL_,BL_+.045,-.010,.010,'pin')
     z_=R*np.sin(np.linspace(-pi/2,pi/2,NZ_)); ph_=np.linspace(0,pi,49); XL=-np.r_[np.geomspace(.00012,.32,80)[::-1],0.]; XR=np.r_[0.,np.geomspace(.00012,BL_,90)]
     def defo(x,z,d,left):
         """displacement of the bar near the shear plane for a knife that has sunk d into it"""
@@ -190,16 +220,17 @@ if NAME=='cutsec':
         if f<=84: return -.016
         if f<=112: return lerp(-.016,0,ss(84,112,f))
         if f<=166: return DF*(f-112)/54
-        return lerp(DF,.026,ss(164,184,f)) if f<186 else .026
+        return lerp(DF,DN,ss(164,184,f)) if f<186 else DN
     def st(f): d=dk(f); return d,lerp(BL_*.30,BL_,ss(6,60,f)),.0012*ss(168,190,f)
-    def kz(f): return -dk(f) if f<206 else lerp(-.026,.016,ss(206,236,f))
+    def kz(f): return -dk(f) if f<206 else lerp(-DN,.016,ss(206,236,f))
     KF=[(0,.040,-.012,.36),(70,.040,-.012,.36),(108,.006,-.007,.120),(160,.004,-.007,.105),(176,.004,-.008,.110),(216,.045,-.020,.36),(NF,.045,-.020,.36)]
+    if CO_: KF=[(0,.012,-.020,.30),(70,.012,-.020,.30),(108,.0065,-.007,.130),(160,.0065,-.007,.125),(176,.008,-.0135,.156),(216,.012,-.026,.30),(NF,.012,-.026,.30)]
     def setup(i):
         d,fe,g=st(i); bar(max(0,d),fe,g); KN.location.z=kz(i); PD.location.z=-max(0,d); a,b=[(p,q) for p,q in zip(KF,KF[1:]) if p[0]<=i<=q[0]][0]; u=ss(a[0],b[0],i); cam_xz(lerp(a[1],b[1],u),lerp(a[2],b[2],u),math.exp(lerp(math.log(a[3]),math.log(b[3]),u)))
         return d,fe
     def keyf(i): return tuple(round(x,7) for x in(*st(i),kz(i)))+(() if i<70 or i>216 else (i,))
     def points(i,s):
-        d=max(0,s[0]); x0=s[1]-BL_; Z_=lambda x,z:(x,z); return dict(bar=(x0+.055,.004-d),knife=(.013,kz(i)+R+.022),quill=(-.030,.030),pad=(.012,-.026-d),stop=(BL_+.018,.004),edge=(CL_,kz(i)+R),edge2=(0,-R),zone=(.0004,-d/2),face=(.0006,R*.3-d*.5),eL=(0,-R-d),eR=(BL_,-R-d),tL=(BL_*.62,R-d),bL=(BL_*.62,-R-d),burn=(0,R-.002)),dict(sink=round(1e3*min(d,DF),2),brk=int(i>165))
+        d=max(0,s[0]); x0=s[1]-BL_; Z_=lambda x,z:(x,z); return dict(bar=((-.045 if CO_ else x0+.055),.004-(0 if CO_ else d)),knife=(.010 if CO_ else .013,kz(i)+R+.022),quill=(-.030,.030),pad=(.010 if CO_ else .012,(-.030 if CO_ else -.026)-d),stop=(BL_+.018,.004),edge=(CL_,kz(i)+R),edge2=(0,-R),zone=(.0004,-d/2),face=(.0006,R*.3-d*.5),eL=(0,-R-d),eR=(BL_,-R-d),tL=(BL_*.62,R-d),bL=(BL_*.62,-R-d),burn=(0,R-.002)),dict(sink=round(1e3*min(d,DF),2),brk=int(i>165))
 elif NAME=='annsec':
     STG=[0,104,188,NF]; X0,X1=-.72,.74; TP=[(X0-.02,293.),(X0+.10,430.),(-.36,850.),(-.24,962.),(.20,973.),(.30,935.),(.52,640.),(X1,360.)]; KA=ptemp(0,TP)
     pin_=glowmat('PinT',(.20,.20,.207),KA,.45,.5,.38); M['pinT']=pin_; M['muf']=glowmat('Muffle',(.10,.095,.09),KA,.8,0.,.16,.2); M['insC']=mat('InsCut',(.17,.115,.06),.8,0.,True); M['jackC']=mat('JackCut',(.02,.075,.19),.42,.25,True); M['coolw']=mat('Water',(.02,.22,.42),.2,0.); M['elem']=plain('Elem',(.1,.03,.01),.5,0.,2.6,(1.,.17,.02)); M['shell']=mat('Shell',(.06,.065,.072),.5,.4,True)
@@ -217,13 +248,19 @@ elif NAME=='annsec':
     box('strand',(1.92,.04,.0016),(.01,.022,zb),'tool',0)
     for x in(X0-.17,X1+.19): lathe('dr',[(0,-.006),(.030,-.006),(.031,-.005),(.031,.05),(0,.05)],'tool',(x,0,zb-.034),64,rot=(-pi/2,0,0))
     pr=G.head()[1:]; prof=[(0,-.0136)]+[(float(a),float(b)) for a,b in pr]+[(G.R0,G.SA+.001),(G.R0,G.SE-.0026),(G.R0-.0022,G.SE),(0,G.SE)]; pm=lathe('pp',prof,'pinT',seg=64); pm.hide_render=True; tl=math.asin((.02025-.01075)/.1165); PG_=empty('PG'); SPC=.205
-    for k in range(-9,10): inst('pp',pm.data,(k*SPC-.052,0,zb+.0026+.02025*math.cos(tl)),(0,pi/2+tl,0),PG_)
+    if CO_:
+        ho_=CN['halfpart']('hc',[(a,-b) for a,b in FINP[::-1]],(0,0,0),0.); hm=[o for o in bpy.data.objects if o.name.startswith('hc')]; M['pinF']=glowmat('PinF',(.42,.42,.43),KA,.5,.25,.38)
+        for o in hm: o.data.materials.clear(); o.data.materials.append(M['pinF' if 'cut' in o.name else 'pinT']); o.hide_render=True
+        for k in range(-16,17):
+            for o in hm: q=inst('hq',o.data,(k*.125,0 if 'cut' in o.name else .0003,zb+.0026+CG.TF*2.2),(0,0,0),PG_); q.scale=(2.2,2.2,2.2)
+    else:
+      for k in range(-9,10): inst('pp',pm.data,(k*SPC-.052,0,zb+.0026+.02025*math.cos(tl)),(0,pi/2+tl,0),PG_)
     def hx(i): return lerp(-.86,.86,i/(NF-1))
     KT=lambda x: float(np.interp(x,[a for a,_ in TP],[b for _,b in TP]))-273.
     light((-.6,-1.6,1.4),(0,0,0),1.0,15,(1,.96,.9),.8); light((1.0,-1.4,.5),(0,0,0),.4,6,(.75,.87,1),.9)
     def setup(i): x=hx(i); PG_.location.x=x; LK.location.x=((x+.86)%P2); cam_xz(.012,.084,1.66,.0,.04); return x
     keyf=None
-    def points(i,x): return dict(pin=(x+.01,.010),top=(x,.022),h0=(X0,.150),h1=(-.24,.150),h2=(XH-.03,.150),h3=(X1,.110),el=(X0+.10+2*.095,-.066),belt=(.62,zb),ins=(-.10,-.120),jack=(.50,.085),mouth=(X0,.0)),dict(T=round(KT(x),1),x=round(x,4))
+    def points(i,x): return dict(pin=((x,.042) if CO_ else (x+.01,.010)),top=(x,.022),h0=(X0,.150),h1=(-.24,.150),h2=(XH-.03,.150),h3=(X1,.110),el=(X0+.10+2*.095,-.066),belt=(.62,zb),ins=(-.10,-.120),jack=(.50,.085),mouth=(X0,.0)),dict(T=round(KT(x),1),x=round(x,4))
 if B_.meta:
     if SEC:
         o_=[]
@@ -236,7 +273,7 @@ if B_.meta:
         for i in range(NF):
             rig(i); bpy.context.view_layer.update(); P={}
             if NAME=='table':
-                up=lambda m,s,r: m@Vector((0,0,s))+Vector((0,-.2*r,.97*r)); P=dict(cut=up(CUT.matrix_world,BL_-.014,RB_),forge=up(FO.matrix_world,.104,.0107),ann=up(AN.matrix_world,.104,.0107),roll=up(FI.matrix_world,.104,.0107))
+                up=lambda m,s,r: m@Vector((0,0,s))+Vector((0,-.2*r,.97*r)); P=dict(('p%d'%k,Vector((x,YT-.02,TB.z))) for k,x in enumerate(X_)) if CO_ else dict(cut=up(CUT.matrix_world,BL_-.014,RB_),forge=up(FO.matrix_world,.104,.0107),ann=up(AN.matrix_world,.104,.0107),roll=up(FI.matrix_world,.104,.0107))
             px={}
             for k,v in P.items(): c_=world_to_camera_view(S,cam,v); px[k]=(round(c_.x*1920,2),round((1-c_.y)*1080,2))
             o_.append(dict(p=px))
